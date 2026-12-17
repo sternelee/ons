@@ -209,3 +209,30 @@ Relay+Connector 端到端往返与重放拒绝、Remote 设置界面设备配对
 iOS 伴侣端界面测试。
 
 > 开发进度（2026）：M1、M2、M3、M4 均已实现并提交。M3 敏感能力需要用户授予 Accessibility / Screen Recording / Microphone + Speech Recognition 权限；M4 的 Relay 为裸 TCP 换行 JSON，生产部署请置于 TLS 反向代理或 Tailscale 内网，并在两端保持时钟同步。
+
+
+## 8. 与已安装 One（v0.5.4 / build 489）的对齐记录
+
+通过检查 `/Applications/One.app` 资源、`~/.config/one`（`agents.json` / `recaps.json` / `memory.md` / `activity.json`）、
+`~/Library/Preferences/com.kyzo.one` 默认设置与 App 二进制文案，对齐了以下功能与 UI/UX：
+
+- **窗口与 Pill**：One 主 Inbox 窗口历史尺寸为 980×680；Pill 原点在屏幕右上角（`OnePillOriginV4 = {x:1615,y:10.5}`）。
+  复刻将主窗口调整为 1040×720 起、最小 860×560，并把 Edge HUD 改为右上角水平 Pill（Logo + 状态圆点 + 摘要 + Inbox 入口）。
+- **信息架构**：侧栏新增 One 同款导航 `Inbox / Agents / Machines / One Memory`，Agents 按项目/文件夹分组并显示
+  Recap 线程标题（如 `General Assistance`）、搜索框 `Find agents or folders`、Bots 分组；新增独立 Agents 看板、
+  Machines 页面、One Memory 页面（`~/.config/nsh-one/memory.md`，可编辑 User / Projects / Agent aliases / Learnings /
+  Agent map，并支持 `Sync from agents`）。
+- **Inbox 卡片**：对齐 One 的卡片语义：问题卡显示 Agent 待确认问题、带 `Recommended` 标注与推荐理由的选项；
+  完成卡按 Recap schema 渲染 typed lines（`done/info/question/action/warning/error/waiting` + 图标）、指标、完成概率条、
+  `NEXT STEPS` 建议按钮。空态文案对齐 One：`All clear, for now.` / `Inbox zero, without lifting a finger.` /
+  `Agents that need you wait here.` 等。
+- **Settings**：重构为 One 风格的分类标签：`General`（Appearance 文本缩放 100%/120%/System、Sound 开关、Talk ⌘D、
+  herdr 运行时、快捷键）、`Recaps & AI`、`Native`、`Machines & Security`；底部保留全局操作条。
+- **Agent 页**：Bots 支持 `Back to ordinary agent`（对齐 One 文案），主标题使用 Recap 线程标题，Agent 名作为标签；
+  新增 ⌘D 应用内 Talk 快捷键（与全局双击 ⌥⌥ 并存）。
+- **Recap 后端**：`recap.rs` 与 `llm.rs` 输出对齐 One recap schema 的 `items[{kind,text}]` 与
+  `completionProbability`，UI 与演示数据同步使用。
+- **移动端**：`MobileApp` 对齐为 `Inbox / Agents / Talk / Settings` 触控 Tab，复用同一套 Inbox、Agents、Machines、
+  One Memory、Router、Settings 与 Overlays。
+- **未完全对齐项**：One 的完整 AppKit 主题/浅色外观、Travel postcard 像素头像库、原生 onboarding 流程、账号/订阅与
+  One Cloud、CMUX/Rex/Orca 专有适配、Voice Realtime 与 Electron/AppKit 级动效暂未逐像素复刻。

@@ -13,8 +13,8 @@ function Root() {
           id="main"
           title="One"
           titleBar={{ style: "hidden", height: 36 }}
-          defaultSize={{ width: 1240, height: 820 }}
-          minSize={{ width: 900, height: 580 }}
+          defaultSize={{ width: 1000, height: 700 }}
+          minSize={{ width: 860, height: 560 }}
           defaultPosition="center"
           restoreBounds
         >
@@ -39,8 +39,8 @@ function Root() {
           transparent
           shadow={false}
           pointerEvents="auto"
-          defaultSize={{ width: 54, height: 268 }}
-          defaultPosition={{ x: 40, y: 160 }}
+          defaultSize={{ width: 184, height: 42 }}
+          defaultPosition={{ x: 40, y: 12 }}
         >
           <EdgeBar store={store} />
         </Window>

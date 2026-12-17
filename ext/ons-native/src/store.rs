@@ -95,6 +95,67 @@ pub fn save(raw: &str) -> Result<Value, String> {
     Ok(value)
 }
 
+
+pub fn memory_path() -> PathBuf {
+    config_dir().join("memory.md")
+}
+
+const DEFAULT_MEMORY: &str = "# One: working memory
+
+One keeps track of what you are working on here. Edit freely; One rewrites
+only the \"Agent map\" section.
+
+## User
+_Who the user is and how they like to work (names, preferences, habits)._
+
+## Projects
+_What each project is, what the user is focused on there, conventions. One line per fact, `project: fact`._
+
+## Agent aliases
+_Nicknames the user uses for agents, `nickname -> census name`._
+
+## Learnings
+_Routing lessons: which requests go where, mistakes to avoid._
+
+## Agent map
+_Auto-generated from live agents; do not edit._
+
+_No agents synced yet._
+";
+
+/// Loads One's working memory (`~/.config/nsh-one/memory.md`).
+pub fn memory_load_json() -> String {
+    let path = memory_path();
+    let text = fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_MEMORY.to_owned());
+    json!({
+        "ok": true,
+        "path": path.display().to_string(),
+        "text": text,
+        "exists": path.exists(),
+    })
+    .to_string()
+}
+
+/// Saves One's working memory, keeping the file bounded and atomically written.
+pub fn memory_save_json(text: &str) -> String {
+    if text.len() > 256 * 1024 {
+        return json!({ "ok": false, "error": "memory file is too large (256 KiB max)" }).to_string();
+    }
+    let dir = config_dir();
+    if let Err(error) = fs::create_dir_all(&dir) {
+        return json!({ "ok": false, "error": format!("create {}: {error}", dir.display()) }).to_string();
+    }
+    let path = memory_path();
+    let tmp = dir.join(format!("memory.md.tmp.{}", std::process::id()));
+    if let Err(error) = fs::write(&tmp, text) {
+        return json!({ "ok": false, "error": format!("write {}: {error}", tmp.display()) }).to_string();
+    }
+    if let Err(error) = fs::rename(&tmp, &path) {
+        return json!({ "ok": false, "error": format!("replace {}: {error}", path.display()) }).to_string();
+    }
+    json!({ "ok": true, "path": path.display().to_string(), "bytes": text.len() }).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

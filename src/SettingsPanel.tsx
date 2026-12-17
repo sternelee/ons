@@ -1,4 +1,4 @@
-import { signal, Text, View, Scroll } from "nsh";
+import { setFontScale, signal, Text, View, Scroll } from "nsh";
 import { Input } from "nsh/base";
 import { Btn, C, Divider, KeyCap, Label, Pill } from "./components";
 import type { OneStore } from "./store";
@@ -185,7 +185,7 @@ function inputStyle(): object {
   };
 }
 
-function RemoteSettings(props: { store: OneStore }) {
+export function RemoteSettings(props: { store: OneStore }) {
   const s = props.store;
   const r = () => s.remote();
   const host = () => r().host;
@@ -371,6 +371,13 @@ export function SettingsPanel(props: { store: OneStore }) {
   const info = () => s.info();
   const env = () => s.snap();
   const state = () => s.state();
+  const tab = signal<"general" | "recaps" | "native" | "security">("general");
+  const TABS: Array<{ id: "general" | "recaps" | "native" | "security"; label: string }> = [
+    { id: "general", label: "General" },
+    { id: "recaps", label: "Recaps & AI" },
+    { id: "native", label: "Native" },
+    { id: "security", label: "Machines & Security" },
+  ];
 
   return (
     <View
@@ -389,7 +396,7 @@ export function SettingsPanel(props: { store: OneStore }) {
     >
       <View
         style={{
-          width: 760,
+          width: 780,
           maxWidth: "100%",
           maxHeight: "92%",
           backgroundColor: C.panel,
@@ -401,113 +408,196 @@ export function SettingsPanel(props: { store: OneStore }) {
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border }}>
-          <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, flex: 1 }}>Settings & diagnostics</Text>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, flex: 1 }}>Settings</Text>
           <Pill label="NSH MIXED · RUST + TSX" color="#A9CBFF" bg="#1E2E4A" />
           <Btn label="Close" small onPress={s.closeSettings} />
         </View>
 
-        <Scroll style={{ maxHeight: 620 }} contentStyle={{ padding: 20, gap: 16 }}>
-          <View style={{ gap: 8 }}>
-            <Label>TERMINAL RUNTIME</Label>
-            <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8 }}>
-              <Row
-                label="herdr"
-                value={env()?.connected ? `connected · v${env()?.version ?? "?"} · protocol ${env()?.protocol ?? "?"}` : `offline · ${env()?.error ?? "not running"}`}
-                valueColor={env()?.connected ? "#9BE7B7" : "#FFB3B3"}
-              />
-              <Row label="socket" value={info().socket} mono />
-              <Row label="socket exists" value={info().socketExists ? "yes" : "no"} />
-              <Row label="events observed" value={String(env()?.events ?? 0)} />
-              <Row label="native state" value={`${state().history.length} commands · ${state().bots.length} bots · ${Object.keys(state().recaps).length} recaps`} />
-              <Row label="state file" value={info().statePath} mono />
-              <Row label="platform" value={`${info().platform} / ${info().arch}`} />
-            </View>
-          </View>
-
-          <LlmSettings store={s} />
-
-          <MacNativeSettings store={s} />
-
-          <RemoteSettings store={s} />
-
-          <View style={{ gap: 8 }}>
-            <Label>SECURITY POSTURE</Label>
-            <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 7 }}>
-              <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
-                • Device trust chain: each device holds a command signing key and a content-key wrapping key; new
-                devices join only by QR / 16-digit code approved by a trusted Mac.
-              </Text>
-              <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
-                • E2EE: every agent host owns an AES-256-GCM content key, fanned out per approved device and rotated
-                when a device is removed. Commands carry a signature, timestamp and unique command id.
-              </Text>
-              <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
-                • High-risk shell: messages starting with <Text style={{ fontFamily: C.mono, color: "#FFD48A" }}>!</Text> run
-                as shell input and require explicit confirmation on mobile.
-              </Text>
-              <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
-                • Secrets redaction: API keys, bearer tokens, private key blocks, URL passwords and key=value pairs are
-                masked locally. Recap context is capped at 1,500 characters.
-              </Text>
-              <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
-                • File transfer: ≤ 5 MB rides inside the E2EE message; larger files use a one-time key, uploaded
-                temporarily, fetched by the target and destroyed (max 24 h).
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ gap: 8 }}>
-            <Label>KEYBOARD FLOW</Label>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18, backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12 }}>
-              <View style={{ gap: 2, minWidth: 220 }}>
-                <Shortcut keys={["J"]} label="Next inbox card" />
-                <Shortcut keys={["K"]} label="Previous inbox card" />
-                <Shortcut keys={["1", "2", "3"]} label="Reply with option" />
-                <Shortcut keys={["E"]} label="Archive current card" />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: "#0F1218" }}>
+          <Each of={TABS} key={(t) => t.id}>
+            {(item) => (
+              <View
+                role="button"
+                accessibilityLabel={`Settings tab ${item().label}`}
+                onPress={() => tab.set(item().id)}
+                hoverStyle={{ backgroundColor: "#1A202B" }}
+                style={{
+                  paddingHorizontal: 11,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: tab() === item().id ? "#24314A" : "transparent",
+                  borderWidth: 1,
+                  borderColor: tab() === item().id ? "#35507C" : "transparent",
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: tab() === item().id ? "700" : "500", color: tab() === item().id ? "#BFD7FF" : C.muted }}>
+                  {item().label}
+                </Text>
               </View>
-              <View style={{ gap: 2, minWidth: 220 }}>
-                <Shortcut keys={["Esc"]} label="Take back pending send (1.5s)" />
-                <Shortcut keys={["Enter"]} label="Send from composer" />
-                <Shortcut keys={["!" ]} label="Prefix shell command" />
-                <Shortcut keys={["⌥", "⌥"]} label="Global router (macOS milestone)" />
+            )}
+          </Each>
+          <View style={{ flex: 1 }} />
+          <Text style={{ fontSize: 10, color: C.faint }}>v1.0 · local-first</Text>
+        </View>
+
+        <Scroll style={{ maxHeight: 590 }} contentStyle={{ padding: 20, gap: 16 }}>
+          <If when={tab() === "general"}>
+            <View style={{ gap: 16 }}>
+              <View style={{ gap: 8 }}>
+                <Label>APPEARANCE · THEME, SOUND AND TALK KEY</Label>
+                <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 }}>
+                  <Text style={{ fontSize: 11.5, color: C.muted, lineHeight: 17 }}>
+                    Theme, how One looks and sounds, and the key you talk to it with. The Inbox uses the system dark
+                    control-plane surface and follows the selected text scale.
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <Label>TEXT SIZE</Label>
+                    <Btn label="100%" small onPress={() => setFontScale(1)} />
+                    <Btn label="120%" small onPress={() => setFontScale(1.2)} />
+                    <Btn label="System" small onPress={() => setFontScale("system")} />
+                    <View style={{ width: 8 }} />
+                    <Btn
+                      label={state().settings.soundEnabled ? "Sound: on" : "Sound: off"}
+                      small
+                      tone={state().settings.soundEnabled ? "accent" : "default"}
+                      onPress={s.toggleSound}
+                    />
+                    <Text style={{ fontSize: 10.5, color: C.faint }}>Sound plays when an agent finishes or needs you.</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <Label>TALK TO ONE</Label>
+                    <KeyCap label="⌘" />
+                    <KeyCap label="D" />
+                    <Text style={{ fontSize: 11, color: C.muted }}>in-app Talk shortcut</Text>
+                    <Text style={{ fontSize: 10.5, color: C.faint }}>· global double Option (⌥⌥) opens the Router too</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Label>TERMINAL RUNTIME · WHERE THE AGENTS ONE STARTS RUN</Label>
+                <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8 }}>
+                  <Row
+                    label="herdr"
+                    value={env()?.connected ? `connected · v${env()?.version ?? "?"} · protocol ${env()?.protocol ?? "?"}` : `offline · ${env()?.error ?? "not running"}`}
+                    valueColor={env()?.connected ? "#9BE7B7" : "#FFB3B3"}
+                  />
+                  <Row label="socket" value={info().socket} mono />
+                  <Row label="socket exists" value={info().socketExists ? "yes" : "no"} />
+                  <Row label="events observed" value={String(env()?.events ?? 0)} />
+                  <Row label="native state" value={`${state().history.length} commands · ${state().bots.length} bots · ${Object.keys(state().recaps).length} recaps`} />
+                  <Row label="state file" value={info().statePath} mono />
+                  <Row label="platform" value={`${info().platform} / ${info().arch}`} />
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Label>KEYBOARD FLOW</Label>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18, backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12 }}>
+                  <View style={{ gap: 2, minWidth: 220 }}>
+                    <Shortcut keys={["J"]} label="Previous / next agent" />
+                    <Shortcut keys={["K"]} label="Previous inbox card" />
+                    <Shortcut keys={["1", "2", "3"]} label="Reply with option" />
+                    <Shortcut keys={["E"]} label="Archive current card" />
+                  </View>
+                  <View style={{ gap: 2, minWidth: 220 }}>
+                    <Shortcut keys={["Esc"]} label="Take back pending send (1.5s)" />
+                    <Shortcut keys={["Enter"]} label="Send from composer" />
+                    <Shortcut keys={["⌘", "⇧", "R"]} label="Open router" />
+                    <Shortcut keys={["⌥", "⌥"]} label="Global router shortcut" />
+                  </View>
+                </View>
               </View>
             </View>
-          </View>
+          </If>
 
-          <View style={{ gap: 8 }}>
-            <Label>NATIVE RUST SURFACE (ons-native)</Label>
-            <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8 }}>
-              <Row label="One.snapshot()" value="cached session.snapshot refreshed by events.subscribe watcher" mono />
-              <Row label="One.readPane()" value="pane.read · recent_unwrapped" mono />
-              <Row label="One.sendPrompt()" value="agent.prompt · rejects blocked agents" mono />
-              <Row label="One.sendKeys()" value="agent.send_keys · 1 / 2 / 3 / enter / esc" mono />
-              <Row label="One.session()" value="~/.claude/projects/**/*.jsonl + ~/.codex/sessions/**/*.jsonl" mono />
-              <Row label="One.recap()" value="cap 1,500 chars → secrets redaction → metrics + next steps" mono />
-              <Row label="One.loadState()" value="~/.config/nsh-one/state.json" mono />
-              <Row label="One.remoteInfo()" value="device public keys + content key id/version + approved devices" mono />
-              <Row label="One.remotePairDemo()" value="generate phone identity → 16-digit code → trust cert + wrapped key" mono />
-              <Row label="One.remoteRemoveDevice()" value="remove device + rotate AES-256-GCM key + re-wrap for remaining" mono />
-              <Row label="One.filePrepare()" value="≤5 MB inline E2EE · >5 MB one-time key transfer (24h, fetch destroys)" mono />
+          <If when={tab() === "recaps"}>
+            <View style={{ gap: 16 }}>
+              <View style={{ gap: 8 }}>
+                <Label>RECAPS AND NEXT STEPS</Label>
+                <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 6 }}>
+                  <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
+                    Show a recap and suggested next steps for finished turns. One turns each finished turn into typed
+                    lines (done / info / question / action / warning / error / waiting), metrics, a completion
+                    probability and up to two clickable next steps.
+                  </Text>
+                  <Text style={{ fontSize: 11, color: C.muted }}>
+                    Let your agents write their own recaps: Claude Code and Codex can submit their own recap card through
+                    the end-of-turn hook; other agents fall back to the session-tail summary.
+                  </Text>
+                </View>
+              </View>
+              <LlmSettings store={s} />
             </View>
-          </View>
+          </If>
 
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Btn
-              label={s.demo() ? "Exit sample inbox" : "Enable sample inbox"}
-              tone="accent"
-              onPress={s.toggleDemo}
-            />
-            <Btn label="Refresh herdr snapshot" onPress={() => s.refresh(true)} />
-            <Btn label="Clear history & recaps" tone="danger" onPress={s.clearHistory} />
-            <View style={{ flex: 1 }} />
-            <Text style={{ fontSize: 10.5, color: C.faint }}>v1.0 · local-first</Text>
-          </View>
-          <Divider />
-          <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.faint }}>
-            One is an agent UX and control plane: it never wraps or modifies Claude Code, Codex, OpenCode, Pi, Amp or
-            Grok, and it never runs autonomous loops. One dispatch produces a receipt and stops.
-          </Text>
+          <If when={tab() === "native"}>
+            <MacNativeSettings store={s} />
+          </If>
+
+          <If when={tab() === "security"}>
+            <View style={{ gap: 16 }}>
+              <RemoteSettings store={s} />
+              <View style={{ gap: 8 }}>
+                <Label>SECURITY POSTURE</Label>
+                <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 7 }}>
+                  <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
+                    • Device trust chain: each device holds a command signing key and a content-key wrapping key; new
+                    devices join only by QR / 16-digit code approved by a trusted Mac.
+                  </Text>
+                  <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
+                    • E2EE: every agent host owns an AES-256-GCM content key, fanned out per approved device and rotated
+                    when a device is removed. Commands carry a signature, timestamp and unique command id.
+                  </Text>
+                  <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
+                    • High-risk shell: messages starting with <Text style={{ fontFamily: C.mono, color: "#FFD48A" }}>!</Text> run
+                    as shell input and require explicit confirmation on mobile.
+                  </Text>
+                  <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
+                    • Secrets redaction: API keys, bearer tokens, private key blocks, URL passwords and key=value pairs are
+                    masked locally. Recap context is capped at 1,500 characters.
+                  </Text>
+                  <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
+                    • File transfer: ≤ 5 MB rides inside the E2EE message; larger files use a one-time key, uploaded
+                    temporarily, fetched by the target and destroyed (max 24 h).
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Label>NATIVE RUST SURFACE (ons-native)</Label>
+                <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8 }}>
+                  <Row label="One.snapshot()" value="cached session.snapshot refreshed by events.subscribe watcher" mono />
+                  <Row label="One.readPane()" value="pane.read · recent_unwrapped" mono />
+                  <Row label="One.sendPrompt()" value="agent.prompt · rejects blocked agents" mono />
+                  <Row label="One.sendKeys()" value="agent.send_keys · 1 / 2 / 3 / enter / esc" mono />
+                  <Row label="One.session()" value="~/.claude/projects/**/*.jsonl + ~/.codex/sessions/**/*.jsonl" mono />
+                  <Row label="One.recap()" value="cap 1,500 chars → secrets redaction → metrics + next steps" mono />
+                  <Row label="One.memoryLoad()" value="~/.config/nsh-one/memory.md working memory" mono />
+                  <Row label="One.remoteInfo()" value="device public keys + content key id/version + approved devices" mono />
+                  <Row label="One.remotePairDemo()" value="generate phone identity → 16-digit code → trust cert + wrapped key" mono />
+                  <Row label="One.remoteRemoveDevice()" value="remove device + rotate AES-256-GCM key + re-wrap for remaining" mono />
+                  <Row label="One.filePrepare()" value="≤5 MB inline E2EE · >5 MB one-time key transfer (24h, fetch destroys)" mono />
+                </View>
+              </View>
+            </View>
+          </If>
         </Scroll>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#0F1218", flexWrap: "wrap" }}>
+          <Btn
+            label={s.demo() ? "Exit sample inbox" : "Enable sample inbox"}
+            tone="accent"
+            small
+            onPress={s.toggleDemo}
+          />
+          <Btn label="Refresh herdr snapshot" small onPress={() => s.refresh(true)} />
+          <Btn label="Clear history & recaps" tone="danger" small onPress={s.clearHistory} />
+          <View style={{ flex: 1 }} />
+          <Text style={{ fontSize: 10.5, color: C.faint }}>
+            One is an agent UX and control plane: one dispatch produces a receipt and stops.
+          </Text>
+        </View>
       </View>
     </View>
   );

@@ -57,7 +57,11 @@ saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SO
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
-- **Edge Toolbar**：右侧边缘按状态着色显示所有活跃 Agent。
+- **Edge Pill / HUD**：对齐 One 的右上角悬浮 Pill（Logo + 状态圆点 + 摘要 + Inbox 入口），置顶透明无任务栏。
+- **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / One Memory`，Agents 按项目分组显示 Recap 线程标题；
+  Inbox 问题卡带问题正文、`Recommended` 选项与推荐理由，完成卡按 `done/info/question/action/warning/error/waiting`
+  渲染 typed lines、完成概率条与 `NEXT STEPS`；Settings 分为 General / Recaps & AI / Native / Machines & Security；
+  支持 ⌘D Talk 快捷键、文本缩放 100%/120%/System、Sound 开关与 One Memory 编辑同步。
 - **Sample Inbox**：Inbox 空态或 Settings 中可开启预览，体验阻塞审批与完成 Recap 流程。
 
 ## 运行与测试
@@ -65,7 +69,7 @@ saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SO
 ```sh
 nsh run      # 启动桌面应用（需要 herdr 运行以显示实时 Agent）
 nsh check    # Rust 声明生成 + TSX 类型检查
-nsh test     # Rust 单测 + Relay/Connector 集成测试 + NSH headless UI 测试（含 iOS 伴侣端）
+nsh test     # Rust 24 项 + NSH headless UI 7 项（含 iOS 伴侣端与 One 对齐页面）= 31 passed
 cargo build --manifest-path ext/ons-native/Cargo.toml --bins   # ons-relay / ons-connector
 ```
 

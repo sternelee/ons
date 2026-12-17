@@ -102,6 +102,39 @@ pub fn build(agent: &str, cwd: &str, tail: &str) -> Value {
     let summary = clean_preview(&safe, 220);
     let metrics = extract_metrics(&safe);
     let steps = next_steps(&safe);
+    let lower = safe.to_ascii_lowercase();
+    let (kind, completion) = if lower.contains("waiting for approval")
+        || lower.contains("needs your permission")
+        || lower.contains("allow ")
+        || lower.contains("approve")
+        || lower.contains("trust this folder")
+    {
+        ("question", 0.4)
+    } else if lower.contains("tests pass")
+        || lower.contains("all tests")
+        || lower.contains("done")
+        || lower.contains("completed")
+        || lower.contains("passed")
+    {
+        ("done", 0.9)
+    } else {
+        ("info", 0.6)
+    };
+    let mut items: Vec<Value> = Vec::new();
+    let sentences = summary
+        .split(". ")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .take(3)
+        .collect::<Vec<_>>();
+    if sentences.is_empty() {
+        items.push(json!({ "kind": kind, "text": summary }));
+    } else {
+        for (i, sentence) in sentences.iter().enumerate() {
+            let text = if sentence.ends_with('.') { (*sentence).to_owned() } else { format!("{sentence}.") };
+            items.push(json!({ "kind": if i == 0 { kind } else { "info" }, "text": text }));
+        }
+    }
     json!({
         "title": title,
         "project": project,
@@ -111,6 +144,8 @@ pub fn build(agent: &str, cwd: &str, tail: &str) -> Value {
         "redacted": safe != capped,
         "truncated": truncated,
         "chars": safe.chars().count(),
+        "completionProbability": completion,
+        "items": items,
     })
 }
 

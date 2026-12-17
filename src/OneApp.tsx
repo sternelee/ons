@@ -1,13 +1,15 @@
 import { Text, View, windowSize } from "nsh";
 import { TitleBar } from "nsh/base";
 import { AgentView } from "./AgentView";
-import { Btn, C, Dot, Pill } from "./components";
+import { AgentsView } from "./AgentsView";
+import { Btn, C, Pill } from "./components";
 import { InboxView } from "./InboxView";
+import { MachinesView } from "./MachinesView";
+import { MemoryView } from "./MemoryView";
 import { bindShortcuts } from "./shortcuts";
 import { Overlays } from "./Overlays";
 import { Sidebar } from "./Sidebar";
 import { createStore } from "./store";
-import { STATUS_COLORS } from "./model";
 
 export const store = createStore();
 
@@ -15,6 +17,15 @@ export function OneApp() {
   const s = store;
   const compact = () => windowSize().width < 820;
   const env = () => s.snap();
+  const screenLabel = () => {
+    switch (s.screen()) {
+      case "inbox": return "Inbox";
+      case "agent": return s.selected() ?? "Agent";
+      case "agents": return "Agents";
+      case "machines": return "Machines";
+      case "memory": return "One Memory";
+    }
+  };
 
   s.start();
   bindShortcuts(s);
@@ -35,9 +46,9 @@ export function OneApp() {
           }}
         >
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: env()?.connected ? C.green : C.red }} />
-          <Text style={{ fontSize: 11.5, fontWeight: "600", color: C.soft }}>
-            One — Agent Control Plane
-          </Text>
+          <Text style={{ fontSize: 12, fontWeight: "800", color: C.text }}>One</Text>
+          <Text style={{ fontSize: 11, color: C.faint }}>/</Text>
+          <Text style={{ fontSize: 11.5, fontWeight: "600", color: C.soft }}>{screenLabel()}</Text>
           <If when={s.demo()}>
             <Pill label="PREVIEW" color="#FFD48A" bg={C.amberSoft} />
           </If>
@@ -55,67 +66,25 @@ export function OneApp() {
               </Text>
             </View>
           </If>
-          <Btn label="Router" tone="accent" small onPress={s.openRouter} />
+          <Btn label={s.sidebarOpen() ? "Hide sidebar" : "Show sidebar"} tone="ghost" small onPress={s.toggleSidebar} />
+          <Btn label="Talk · ⌘D" tone="accent" small onPress={s.openRouter} />
           <Btn label="Refresh" tone="ghost" small onPress={() => s.refresh(true)} />
           <Btn label="Settings" tone="ghost" small onPress={s.openSettings} />
         </View>
       </TitleBar>
 
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
-        <If when={!compact()}>
+        <If when={!compact() && s.sidebarOpen()}>
           <Sidebar store={s} />
         </If>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <If when={s.screen() === "inbox"} else={<AgentView store={s} />}>
-            <InboxView store={s} />
-          </If>
+          <If when={s.screen() === "inbox"}><InboxView store={s} /></If>
+          <If when={s.screen() === "agent"}><AgentView store={s} /></If>
+          <If when={s.screen() === "agents"}><AgentsView store={s} /></If>
+          <If when={s.screen() === "machines"}><MachinesView store={s} /></If>
+          <If when={s.screen() === "memory"}><MemoryView store={s} /></If>
         </View>
       </View>
-
-      {/* Edge Toolbar: every active agent as a colour dot on the screen edge. */}
-      <If when={s.allAgents().length > 0}>
-        <View
-          style={{
-            position: "absolute",
-            right: 4,
-            top: 86,
-            width: 18,
-            paddingVertical: 7,
-            alignItems: "center",
-            gap: 7,
-            borderRadius: 9,
-            backgroundColor: "#0D1016E6",
-            borderWidth: 1,
-            borderColor: C.border,
-            zIndex: 40,
-            boxShadow: [{ x: 0, y: 4, blur: 16, color: "#00000066" }],
-          }}
-        >
-          <Each of={s.allAgents()} key={(a) => a.name}>
-            {(agent) => (
-              <View
-                role="button"
-                accessibilityLabel={`Edge ${agent().name} ${agent().status}`}
-                onPress={() => s.selectAgent(agent().name)}
-                style={{
-                  padding: 3,
-                  borderRadius: 7,
-                  backgroundColor: s.selected() === agent().name && s.screen() === "agent" ? "#25314A" : "transparent",
-                }}
-              >
-                <View
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 4,
-                    backgroundColor: STATUS_COLORS[agent().status],
-                  }}
-                />
-              </View>
-            )}
-          </Each>
-        </View>
-      </If>
 
       <Overlays store={s} />
     </View>

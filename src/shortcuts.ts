@@ -14,6 +14,7 @@ export function bindShortcuts(s: OneStore) {
       keymap.bind("3", () => inbox() && s.quickReply("3"), { when: "notEditing" }),
       keymap.bind("e", () => inbox() && s.archiveCurrent(), { when: "notEditing" }),
       keymap.bind("mod+shift+r", () => s.openRouter()),
+      keymap.bind("mod+d", () => s.openRouter()),
       keymap.bind("escape", () => {
         if (s.pending()) {
           s.cancelPending();

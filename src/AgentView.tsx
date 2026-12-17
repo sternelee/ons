@@ -3,6 +3,7 @@ import { Input } from "nsh/base";
 import { Avatar, Btn, C, Card, Dot, KeyCap, Label, Pill } from "./components";
 import {
   cleanTail,
+  threadTitle,
   defaultOptions,
   projectName,
   shortPath,
@@ -111,8 +112,9 @@ function AgentBody(props: { store: OneStore }) {
           <Avatar label={a()?.kind.slice(0, 2).toUpperCase() ?? "AI"} size={26} />
           <Dot status={a()?.status ?? "unknown"} size={9} />
           <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, letterSpacing: -0.2 }}>
-            {a()?.name ?? ""}
+            {a() ? threadTitle(a()!, s.recap()) : ""}
           </Text>
+          <Pill label={a()?.name ?? ""} color={C.soft} bg="#1D2330" />
           <Pill label={a()?.kind ?? ""} />
           <Pill
             label={STATUS_LABELS[a()?.status ?? "unknown"]}
@@ -143,6 +145,18 @@ function AgentBody(props: { store: OneStore }) {
           </View>
           <If when={!isBot()}>
             <Btn label="Make permanent" tone="amber" small onPress={() => a() && s.makeBot(a()!)} />
+          </If>
+          <If when={isBot()}>
+            <Btn
+              label="Back to ordinary agent"
+              tone="ghost"
+              small
+              onPress={() => {
+                const cur = a();
+                const bot = cur ? s.bots().find((b) => b.name === cur.name) : null;
+                if (bot) s.removeBot(bot.id);
+              }}
+            />
           </If>
           <Btn label="Focus" small onPress={() => a() && s.focusAgent(a()!)} />
         </View>

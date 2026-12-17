@@ -4,8 +4,8 @@ import { C, Dot } from "./components";
 import { projectName, STATUS_COLORS, STATUS_LABELS } from "./model";
 import type { OneStore } from "./store";
 
-const EDGE_WIDTH = 54;
-const EDGE_HEIGHT = 268;
+const EDGE_WIDTH = 184;
+const EDGE_HEIGHT = 42;
 
 /// Always-on-top floating edge HUD: one coloured dot per active agent.
 /// Clicking a dot selects the agent in the main window.
@@ -29,8 +29,8 @@ export function EdgeBar(props: { store: OneStore }) {
     const mainDisplay = main?.state()?.display;
     const display = mainDisplay ?? screenList.find((d) => d.primary) ?? screenList[0];
     const area = display.visibleBounds;
-    const x = area.origin.x + area.size.width - EDGE_WIDTH - 6;
-    const y = area.origin.y + Math.max(64, area.size.height / 2 - EDGE_HEIGHT / 2);
+    const x = area.origin.x + area.size.width - EDGE_WIDTH - 8;
+    const y = area.origin.y + 8;
     win.setBounds({
       origin: { x, y },
       size: { width: EDGE_WIDTH, height: EDGE_HEIGHT },
@@ -38,76 +38,94 @@ export function EdgeBar(props: { store: OneStore }) {
     });
   });
 
+  const summary = () => {
+    const list = agents();
+    const blocked = list.filter((a) => a.status === "blocked").length;
+    const working = list.filter((a) => a.status === "working").length;
+    const done = list.filter((a) => a.status === "done").length;
+    if (blocked > 0) return { text: `${blocked} needs you`, color: C.amber };
+    if (working > 0) return { text: `${working} working`, color: C.accent };
+    if (done > 0) return { text: `${done} done`, color: C.green };
+    if (list.length > 0) return { text: `${list.length} idle`, color: C.muted };
+    return { text: "Inbox zero", color: C.muted };
+  };
+
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" }}>
       <View
         style={{
-          width: 40,
-          paddingVertical: 8,
+          height: 36,
+          paddingHorizontal: 8,
+          flexDirection: "row",
           alignItems: "center",
-          gap: 7,
-          borderRadius: 20,
-          backgroundColor: "#0D1016F0",
+          gap: 6,
+          borderRadius: 18,
+          backgroundColor: "#0D1016F2",
           borderWidth: 1,
           borderColor: waiting() > 0 ? "#6B4D1B" : C.borderStrong,
-          boxShadow: [{ x: 0, y: 8, blur: 24, color: "#00000088" }],
+          boxShadow: [{ x: 0, y: 6, blur: 20, color: "#00000088" }],
         }}
       >
         <View
           style={{
-            width: 18,
-            height: 18,
-            borderRadius: 9,
+            width: 22,
+            height: 22,
+            borderRadius: 11,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: waiting() > 0 ? C.amber : C.accent,
-            marginBottom: 2,
           }}
         >
-          <Text style={{ fontSize: 10, fontWeight: "800", color: waiting() > 0 ? "#1A1205" : "#FFFFFF" }}>O</Text>
+          <Text style={{ fontSize: 11, fontWeight: "800", color: waiting() > 0 ? "#1A1205" : "#FFFFFF" }}>O</Text>
         </View>
 
-        <Each of={agents()} key={(a) => a.name}>
-          {(agent) => (
-            <View
-              role="button"
-              accessibilityLabel={`Edge HUD ${agent().name} ${STATUS_LABELS[agent().status]}`}
-              tooltip={`${agent().name} · ${STATUS_LABELS[agent().status]} · ${projectName(agent().cwd)}`}
-              onPress={() => {
-                s.selectAgent(agent().name);
-                const main = Window.get("main");
-                if (main) main.focus();
-              }}
-              hoverStyle={{ backgroundColor: "#1E2738", scale: 1.12 }}
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: 13,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor:
-                  s.selected() === agent().name && s.screen() === "agent" && s.view() !== "terminal"
-                    ? "#22314A"
-                    : "transparent",
-              }}
-            >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Each of={agents().slice(0, 5)} key={(a) => a.name}>
+            {(agent) => (
               <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 5,
-                  backgroundColor: STATUS_COLORS[agent().status],
-                  borderWidth: 1,
-                  borderColor: "#FFFFFF22",
+                role="button"
+                accessibilityLabel={`Edge HUD ${agent().name} ${STATUS_LABELS[agent().status]}`}
+                tooltip={`${agent().name} · ${STATUS_LABELS[agent().status]} · ${projectName(agent().cwd)}`}
+                onPress={() => {
+                  s.selectAgent(agent().name);
+                  const main = Window.get("main");
+                  if (main) main.focus();
                 }}
-              />
-            </View>
-          )}
-        </Each>
+                hoverStyle={{ scale: 1.2 }}
+                style={{ width: 12, height: 20, alignItems: "center", justifyContent: "center" }}
+              >
+                <View
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: STATUS_COLORS[agent().status],
+                    borderWidth: s.selected() === agent().name && s.screen() === "agent" ? 1 : 0,
+                    borderColor: "#FFFFFF",
+                  }}
+                />
+              </View>
+            )}
+          </Each>
+        </View>
 
-        <If when={agents().length === 0}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.faint, opacity: 0.6 }} />
-        </If>
+        <View style={{ width: 1, height: 16, backgroundColor: C.border }} />
+        <Text style={{ fontSize: 10.5, fontWeight: "700", color: summary().color, flex: 1 }}>
+          {summary().text}
+        </Text>
+        <View
+          role="button"
+          accessibilityLabel="Open Inbox from pill"
+          tooltip="Bring the Inbox forward"
+          onPress={() => {
+            s.backToInbox();
+            const main = Window.get("main");
+            if (main) main.focus();
+          }}
+          style={{ paddingHorizontal: 5, paddingVertical: 3, borderRadius: 6, backgroundColor: "#1E2738" }}
+        >
+          <Text style={{ fontSize: 10, color: C.soft, fontWeight: "600" }}>Inbox</Text>
+        </View>
       </View>
     </View>
   );

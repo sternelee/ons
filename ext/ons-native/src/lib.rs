@@ -337,6 +337,16 @@ impl One {
         remote::fetch_transfer_json(&transfer_id, &key_b64)
     }
 
+    /// Loads One's editable working memory (`~/.config/nsh-one/memory.md`).
+    pub fn memory_load() -> String {
+        store::memory_load_json()
+    }
+
+    /// Saves One's working memory.
+    pub fn memory_save(text: String) -> String {
+        store::memory_save_json(&text)
+    }
+
     /// Loads persisted Bots, archive, Recaps and history.
     pub fn load_state() -> String {
         store::load().to_string()

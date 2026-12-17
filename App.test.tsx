@@ -6,17 +6,18 @@ const openDesktop = () => open("./App.tsx", { platform: "macos", width: 1240, he
 test("opens One with herdr, previews the inbox and undoes a reply", async () => {
   const app = await openDesktop();
   expect(app.texts().join("\n")).toContain("Inbox");
-  expect(app.texts().join("\n")).toContain("One — Agent Control Plane");
+  expect(app.texts().join("\n")).toContain("One");
 
   await app.press("Settings");
-  expect(app.texts()).toContain("Settings & diagnostics");
+  expect(app.texts().join("\n")).toContain("APPEARANCE · THEME, SOUND AND TALK KEY");
+  await app.press("Settings tab Machines & Security");
   expect(app.texts()).toContain("SECURITY POSTURE");
   await app.press("Clear history & recaps");
   await app.press("Enable sample inbox");
   await app.press("Close");
 
-  expect(app.texts()).toContain("demo-claude");
-  expect(app.texts()).toContain("WAITING FOR YOU");
+  expect(app.texts().join("\n")).toContain("demo-claude");
+  expect(app.texts().join("\n")).toContain("WAITING FOR YOU");
   expect(app.texts().join("\n")).toContain("Allow npm install stripe?");
 
   // Quick reply enters the 1.5s buffer and Esc takes it back.
@@ -28,7 +29,7 @@ test("opens One with herdr, previews the inbox and undoes a reply", async () => 
 
   // J moves to the Done card with its Visual Recap and Next Steps.
   await app.keyboard.press("j");
-  expect(app.texts()).toContain("demo-codex");
+  expect(app.texts().join("\n")).toContain("demo-codex");
 });
 
 test("archives an inbox card with E", async () => {
@@ -51,6 +52,7 @@ test("M2: shows BYOK provider settings and routes one request via the router", a
   const app = await openDesktop();
 
   await app.press("Settings");
+  await app.press("Settings tab Recaps & AI");
   expect(app.texts().join("\n")).toContain("AI PROVIDER · BYOK");
   expect(app.texts().join("\n")).toContain("Save AI settings");
   await app.press("Clear history & recaps");
@@ -75,6 +77,7 @@ test("M2: shows BYOK provider settings and routes one request via the router", a
 test("M3: exposes macOS permissions, edge HUD and Point at it controls", async () => {
   const app = await openDesktop();
   await app.press("Settings");
+  await app.press("Settings tab Native");
   const settings = app.texts().join("\n");
   expect(settings).toContain("MACOS NATIVE EXPERIENCE · M3");
   expect(settings).toContain("Accessibility:");
@@ -93,6 +96,7 @@ test("M3: exposes macOS permissions, edge HUD and Point at it controls", async (
 test("M4: pairs a demo device, verifies E2EE and signed commands, then rotates", async () => {
   const app = await openDesktop();
   await app.press("Settings");
+  await app.press("Settings tab Machines & Security");
   expect(app.texts().join("\n")).toContain("REMOTE & E2EE · M4");
   await app.press("Pair demo iPhone");
   await app.waitUntil(() => app.texts().join("\n").includes("Paired Demo iPhone"));
@@ -115,7 +119,7 @@ test("M4: pairs a demo device, verifies E2EE and signed commands, then rotates",
   await app.press("Close");
 });
 
-test("M4: iOS mobile companion renders touch tabs and agent drawer", async () => {
+test("M4: iOS mobile companion renders touch tabs and shared screens", async () => {
   const app = await open("./App.tsx", { platform: "ios", width: 390, height: 844 });
   const home = app.texts().join("\n");
   expect(home).toContain("One");
@@ -123,10 +127,39 @@ test("M4: iOS mobile companion renders touch tabs and agent drawer", async () =>
   expect(home).toContain("Agents");
 
   await app.press("Tab Agents");
-  expect(app.texts().join("\n")).toContain("Agents & Bots");
-  await app.press("Tab Router");
+  expect(app.texts().join("\n")).toContain("grouped by project");
+  await app.press("Tab Talk");
   expect(app.texts().join("\n")).toContain("ONE DISPATCH · NO AUTONOMOUS LOOP");
   await app.keyboard.press("escape");
   await app.press("Tab Settings");
+  expect(app.texts().join("\n")).toContain("Settings");
+  await app.press("Settings tab Machines & Security");
   expect(app.texts().join("\n")).toContain("REMOTE & E2EE · M4");
+});
+
+test("alignment: Agents board, Machines and One Memory screens", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+
+  await app.press("Settings");
+  await app.press("Close");
+  await app.press("Agents >> nth=0");
+  const agents = app.texts().join("\n");
+  expect(agents).toContain("grouped by project");
+  expect(agents).toContain("List renderer performance");
+  expect(agents).toContain("Stripe checkout");
+
+  await app.press("One Memory >> nth=0");
+  const memory = app.texts().join("\n");
+  expect(memory).toContain("One Memory");
+  expect(memory).toContain("working memory");
+  await app.press("Sync from agents");
+  expect(app.texts().join("\n")).toContain("Agent map synced");
+  await app.press("Save memory");
+  expect(app.texts().join("\n")).toContain("One Memory saved");
+  await app.press("Machines >> nth=0");
+  expect(app.texts().join("\n")).toContain("Connect a device");
 });

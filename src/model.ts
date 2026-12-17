@@ -102,6 +102,8 @@ export interface Recap {
   fallback?: boolean;
   error?: string | null;
   aiAttempted?: boolean;
+  completionProbability?: number | null;
+  items?: Array<{ kind: string; text: string }>;
 }
 
 export interface LlmConfig {
@@ -369,4 +371,52 @@ export interface RemoteResult {
   ok: boolean;
   title: string;
   detail: string;
+}
+
+const AVATAR_COLORS = ["#3B6EA8", "#7C5CBF", "#2F8F70", "#B7791F", "#B45B5B", "#4C6B8A", "#8A5A9E", "#2D7F99"];
+
+export function agentColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+/** The thread title One shows in agent lists (from a Recap), else the name. */
+export function threadTitle(agent: Agent, recap: Recap | null): string {
+  const raw = recap?.title?.trim();
+  if (raw) {
+    const cut = raw.indexOf(" · ");
+    return cut >= 0 ? raw.slice(cut + 3).trim() || agent.name : raw;
+  }
+  return agent.name;
+}
+
+/** Extracts the agent's pending question from a terminal tail. */
+export function extractQuestion(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const candidates: string[] = [];
+  for (const raw of lines) {
+    const line = raw
+      .replace(/[─━│┃╭╮╰╯▔▁▏▕]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!line || line.length < 6) continue;
+    if (/^[❯>•*]?\s*[\[(]?\s*[1-9]\s*[\]).:\-]?\s+/.test(line)) continue;
+    if (/^(allow|approve|trust|permission|run|execute|continue|proceed|do you|shall|would|should|which|choose|select|confirm|reject|deny)/i.test(line) || line.endsWith("?")) {
+      candidates.push(line);
+    }
+  }
+  if (candidates.length > 0) {
+    const pick = candidates[candidates.length - 1];
+    return pick.length > 180 ? pick.slice(0, 177) + "…" : pick;
+  }
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i].replace(/[─━│┃╭╮╰╯]/g, " ").replace(/\s+/g, " ").trim();
+    if (line.length >= 12 && !/^[❯>•*]?\s*[\[(]?\s*[1-9]/.test(line) && !/^[a-z-]+$/.test(line)) {
+      return line.length > 180 ? line.slice(0, 177) + "…" : line;
+    }
+  }
+  return "Waiting for your approval";
 }

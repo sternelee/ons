@@ -11,6 +11,8 @@ import {
   normalizeAgents,
   parseJson,
   parseOptions,
+  projectName,
+  threadTitle,
   type Agent,
   type AppInfo,
   type Bot,
@@ -123,7 +125,7 @@ const DEMO_CHAT: Record<string, ChatMessage[]> = {
 
 const DEMO_RECAPS: Record<string, Recap> = {
   "demo-codex": {
-    title: "codex · Refactored list renderer",
+    title: "List renderer performance",
     project: "perf-refactor",
     summary: "Refactored the list renderer and memoized rows. Latency dropped from 2,400 ms to 310 ms (−87%). All 42 tests pass.",
     metrics: ["2,400 ms", "310 ms", "↓87%", "42 tests"],
@@ -131,9 +133,15 @@ const DEMO_RECAPS: Record<string, Recap> = {
     redacted: false,
     truncated: false,
     chars: 148,
+    completionProbability: 0.94,
+    items: [
+      { kind: "done", text: "Memoized list rows and flattened nested render passes." },
+      { kind: "info", text: "Latency dropped from 2,400 ms to 310 ms (−87%)." },
+      { kind: "done", text: "All 42 tests pass; 3 files changed (+218 −164)." },
+    ],
   },
   "demo-claude": {
-    title: "claude · Stripe checkout",
+    title: "Stripe checkout",
     project: "stripe-checkout",
     summary: "Waiting for approval to run npm install stripe before wiring the checkout route.",
     metrics: [],
@@ -141,6 +149,11 @@ const DEMO_RECAPS: Record<string, Recap> = {
     redacted: false,
     truncated: false,
     chars: 92,
+    completionProbability: 0.42,
+    items: [
+      { kind: "question", text: "Claude needs your permission to install the Stripe SDK." },
+      { kind: "info", text: "Checkout route and payment-link flow are planned next." },
+    ],
   },
 };
 
@@ -177,7 +190,7 @@ export interface OneStore {
   snap: Signal<SnapshotEnvelope | null>;
   state: Signal<PersistedState>;
   info: Signal<AppInfo>;
-  screen: Signal<"inbox" | "agent">;
+  screen: Signal<"inbox" | "agent" | "agents" | "machines" | "memory">;
   selected: Signal<string | null>;
   view: Signal<"chat" | "terminal">;
   inboxIndex: Signal<number>;
@@ -194,6 +207,10 @@ export interface OneStore {
   demo: Signal<boolean>;
   loadingChat: Signal<boolean>;
   chatSource: Signal<string>;
+  sidebarOpen: Signal<boolean>;
+  memoryText: Signal<string>;
+  memoryPath: Signal<string>;
+  memoryDirty: Signal<boolean>;
   llmConfig: Signal<LlmConfig>;
   aiBusy: Signal<string | null>;
   routerOpen: Signal<boolean>;
@@ -259,6 +276,14 @@ export interface OneStore {
   removeRemoteDevice: (deviceId: string) => void;
   demoE2ee: (deviceId: string) => void;
   testRemoteCommand: (deviceId: string) => void;
+  openAgents: () => void;
+  openMachines: () => void;
+  openMemory: () => void;
+  toggleSidebar: () => void;
+  loadMemory: () => void;
+  saveMemory: () => void;
+  syncMemoryAgents: () => void;
+  toggleSound: () => void;
 }
 
 export function createStore(): OneStore {
@@ -273,7 +298,7 @@ export function createStore(): OneStore {
     platform: "",
     arch: "",
   });
-  const screen = signal<"inbox" | "agent">("inbox");
+  const screen = signal<"inbox" | "agent" | "agents" | "machines" | "memory">("inbox");
   const selected = signal<string | null>(null);
   const view = signal<"chat" | "terminal">("chat");
   const inboxIndex = signal(0);
@@ -290,6 +315,10 @@ export function createStore(): OneStore {
   const demo = signal(false);
   const loadingChat = signal(false);
   const chatSource = signal("");
+  const sidebarOpen = signal(true);
+  const memoryText = signal("");
+  const memoryPath = signal("");
+  const memoryDirty = signal(false);
   const llmConfig = signal<LlmConfig>({
     provider: "heuristic",
     model: "local-rules",
@@ -362,6 +391,8 @@ export function createStore(): OneStore {
       return a.name.localeCompare(b.name);
     });
   };
+
+  const groupRecap = (agent: Agent): Recap | null => state().recaps[agent.name] ?? (agent.name.startsWith("demo-") ? DEMO_RECAPS[agent.name] ?? null : null);
 
   const queue = (): Agent[] => {
     const archived = new Set(state().archived);
@@ -829,7 +860,7 @@ export function createStore(): OneStore {
     const prev = state();
     state.set({ ...prev, bots: prev.bots.filter((b) => b.id !== id) });
     persist();
-    showToast("Bot removed");
+    showToast("Back to an ordinary agent. It keeps running.");
   };
 
   const togglePin = (id: string) => {
@@ -1214,6 +1245,91 @@ export function createStore(): OneStore {
     });
   };
 
+  const openAgents = () => {
+    screen.set("agents");
+  };
+
+  const openMachines = () => {
+    screen.set("machines");
+  };
+
+  const openMemory = () => {
+    loadMemory();
+    screen.set("memory");
+  };
+
+  const toggleSidebar = () => sidebarOpen.update((v) => !v);
+
+  const loadMemory = () => {
+    const res = parseJson<{ ok: boolean; path?: string; text?: string; error?: string }>(
+      One.memoryLoad(),
+      { ok: false },
+    );
+    if (res.ok) {
+      memoryPath.set(res.path ?? "");
+      memoryText.set(res.text ?? "");
+      memoryDirty.set(false);
+    } else {
+      showToast(res.error ?? "Could not load One Memory");
+    }
+  };
+
+  const saveMemory = () => {
+    const res = parseJson<{ ok: boolean; path?: string; bytes?: number; error?: string }>(
+      One.memorySave(memoryText()),
+      { ok: false },
+    );
+    if (!res.ok) {
+      showToast(`Could not save memory: ${res.error ?? "unknown error"}`);
+      return;
+    }
+    memoryDirty.set(false);
+    showToast(`One Memory saved · ${res.bytes ?? 0} bytes`);
+  };
+
+  const syncMemoryAgents = () => {
+    const list = allAgents();
+    const groups = new Map<string, Agent[]>();
+    for (const agent of list) {
+      const key = `${projectName(agent.cwd)}|${agent.cwd}`;
+      const rows = groups.get(key) ?? [];
+      rows.push(agent);
+      groups.set(key, rows);
+    }
+    const lines: string[] = [
+      "## Agent map",
+      "_Auto-generated from live agents; do not edit._",
+      "",
+      `_Updated ${new Date().toISOString().slice(0, 16).replace("T", " ")}; projects and agents newest first._`,
+      "",
+    ];
+    for (const [key, rows] of Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+      const [project, cwd] = key.split("|");
+      lines.push(`### ${project}: ${cwd}`);
+      for (const agent of rows) {
+        const recap = groupRecap(agent);
+        const title = threadTitle(agent, recap);
+        const detail = recap?.summary ? `: ${recap.summary}` : "";
+        lines.push(`- \`${agent.name}\` (${agent.kind}): ${title}${detail} · ${agent.status}`);
+      }
+      lines.push("");
+    }
+    if (list.length === 0) lines.push("_No agents synced yet._", "");
+    const current = memoryText();
+    const idx = current.indexOf("## Agent map");
+    const next = idx >= 0 ? current.slice(0, idx) + lines.join("\n") : `${current.trimEnd()}\n\n${lines.join("\n")}`;
+    memoryText.set(next);
+    memoryDirty.set(true);
+    showToast(`Agent map synced · ${list.length} agent${list.length === 1 ? "" : "s"}`);
+  };
+
+  const toggleSound = () => {
+    const prev = state();
+    const next = { ...prev, settings: { ...prev.settings, soundEnabled: !prev.settings.soundEnabled } };
+    state.set(next);
+    persist();
+  };
+
   const start = () => {
     if (started) return;
     started = true;
@@ -1233,6 +1349,7 @@ export function createStore(): OneStore {
     );
     platformRefresh(true);
     loadRemote();
+    loadMemory();
     refresh(true);
     if (screen() === "inbox") refreshInboxTail();
     interval = setInterval(() => refresh(false), 1400);
@@ -1280,6 +1397,10 @@ export function createStore(): OneStore {
     demo,
     loadingChat,
     chatSource,
+    sidebarOpen,
+    memoryText,
+    memoryPath,
+    memoryDirty,
     llmConfig,
     aiBusy,
     routerOpen,
@@ -1345,5 +1466,13 @@ export function createStore(): OneStore {
     removeRemoteDevice,
     demoE2ee,
     testRemoteCommand,
+    openAgents,
+    openMachines,
+    openMemory,
+    toggleSidebar,
+    loadMemory,
+    saveMemory,
+    syncMemoryAgents,
+    toggleSound,
   };
 }
