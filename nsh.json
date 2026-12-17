@@ -21,6 +21,11 @@
       ],
       "max": 3,
       "overlay": true
+    },
+    "network": {
+      "hosts": [
+        "*"
+      ]
     }
   },
   "macos": {

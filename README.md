@@ -68,6 +68,13 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - 浏览器/手机浏览器打开 Relay 地址即可：按 Needs you / Finished / Working / Quiet 查看 Agent 状态、
     阅读 Chat 会话与 Terminal 输出、点击编号选项或输入回复，命令经 Relay → Connector → herdr / Herdr.app 执行
   - 支持 `--token` 访问密钥鉴权；生产可置于 TLS 反向代理后（浏览器自动用 wss://），Connector 可用 `wss://`
+- **多端 Relay 客户端（原生 App 端）**：
+  - Machines 页面新增 `Remote Relay · Web & Mobile client` 卡片：填写 Relay URL / Access Key 即可连接，
+    支持多 host 切换、自动重连、离线状态提示
+  - 原生桌面端与 NSH iOS 移动伴侣端共用该远程模式：通过 NSH `WebSocket`（wss:// 原生支持）接收 hosts/status，
+    选中 Agent 时远程请求 `messages` / `read`，回复走 `prompt` / `send_keys`，Focus 走 `focus`
+  - 连接配置保存到本地 `state.json`；未连接 Relay 时仍使用本机 herdr/hc 数据源
+  - `nsh.json` 已声明 `capabilities.network.hosts: ["*"]`
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口

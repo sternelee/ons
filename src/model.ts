@@ -49,6 +49,9 @@ export interface SnapshotEnvelope {
   updatedAt?: number;
   snapshot?: {
     agents?: RawAgent[];
+    panes?: unknown[];
+    workspaces?: unknown[];
+    tabs?: unknown[];
     version?: string;
     protocol?: number;
     focused_pane_id?: string;
@@ -76,6 +79,9 @@ export interface PersistedState {
     routerModel: string;
     recapModel: string;
     soundEnabled: boolean;
+    relayUrl?: string;
+    relayToken?: string;
+    relayHostId?: string;
   };
 }
 
@@ -419,4 +425,12 @@ export function extractQuestion(text: string): string {
     }
   }
   return "Waiting for your approval";
+}
+
+export interface RelayHost {
+  hostId: string;
+  name: string;
+  online: boolean;
+  lastSeen?: number;
+  snapshot?: unknown;
 }

@@ -71,13 +71,15 @@ export function MobileApp(props: { store: OneStore }) {
           borderBottomColor: C.border,
         }}
       >
-        <View style={{ width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: C.accent }}>
-          <Text style={{ fontSize: 14, fontWeight: "800", color: "#FFFFFF" }}>O</Text>
+        <View style={{ width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "#EDEDF0" }}>
+          <Text style={{ fontSize: 14, fontWeight: "800", color: "#1B1B1D" }}>O</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={{ fontSize: 14, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
           <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>
-            {env()?.connected ? `herdr ${env()?.version ?? ""} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}` : "herdr offline"}
+            {s.relayState() === "on"
+              ? `relay · ${s.relayHosts().find((h) => h.hostId === s.relayHostId())?.name || "connected"} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}`
+              : env()?.connected ? `herdr ${env()?.version ?? ""} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}` : "herdr offline"}
           </Text>
         </View>
         <If when={s.blockedCount() > 0}>

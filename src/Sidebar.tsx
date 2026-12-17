@@ -234,7 +234,9 @@ export function Sidebar(props: { store: OneStore }) {
           <Text style={{ fontSize: 10, color: C.faint, fontFamily: C.mono }}>⌘,</Text>
         </View>
         <Text style={{ fontSize: 9.5, color: C.faint, numberOfLines: 1 }}>
-          {env()?.connected ? `Connected · herdr ${env()?.version ?? ""} · events ${env()?.events ?? 0}` : "herdr offline"}
+          {s.relayState() === "on"
+            ? `Remote · ${s.relayHosts().find((h) => h.hostId === s.relayHostId())?.name || "relay"} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}`
+            : env()?.connected ? `Connected · herdr ${env()?.version ?? ""} · events ${env()?.events ?? 0}` : "herdr offline"}
         </Text>
       </View>
     </View>

@@ -182,3 +182,13 @@ test("One-style conversation view: message block, recap card and next steps", as
   expect(app.texts().join("\n")).toContain("Allow npm install stripe?");
   await app.press("Chat view");
 });
+
+test("multi-device: Machines exposes the native Remote Relay client", async () => {
+  const app = await openDesktop();
+  await app.press("Machines");
+  const screen = app.texts().join("\n");
+  expect(screen).toContain("Remote Relay · Web & Mobile client");
+  expect(screen).toContain("Connect relay");
+  await app.press("Connect relay");
+  expect(app.texts().join("\n")).toContain("Relay URL is required");
+});

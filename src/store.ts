@@ -26,6 +26,7 @@ import {
   type PersistedState,
   type QuickOption,
   type RawAgent,
+  type RelayHost,
   type Recap,
   type RouteDecision,
   type SnapshotEnvelope,
@@ -164,7 +165,7 @@ function defaultState(): PersistedState {
     archived: [],
     recaps: {},
     history: [],
-    settings: { routerModel: "", recapModel: "", soundEnabled: true },
+    settings: { routerModel: "", recapModel: "", soundEnabled: true, relayUrl: "", relayToken: "", relayHostId: "" },
   };
 }
 
@@ -182,6 +183,9 @@ function normalizeState(raw: unknown): PersistedState {
       routerModel: value.settings?.routerModel ?? "",
       recapModel: value.settings?.recapModel ?? "",
       soundEnabled: value.settings?.soundEnabled !== false,
+      relayUrl: value.settings?.relayUrl ?? "",
+      relayToken: value.settings?.relayToken ?? "",
+      relayHostId: value.settings?.relayHostId ?? "",
     },
   };
 }
@@ -226,6 +230,12 @@ export interface OneStore {
   remote: Signal<RemoteInfo>;
   remoteBusy: Signal<boolean>;
   remoteResult: Signal<RemoteResult | null>;
+  relayUrl: Signal<string>;
+  relayToken: Signal<string>;
+  relayHosts: Signal<RelayHost[]>;
+  relayHostId: Signal<string | null>;
+  relayState: Signal<"off" | "connecting" | "on" | "error">;
+  relayError: Signal<string | null>;
   agents: () => Agent[];
   allAgents: () => Agent[];
   queue: () => Agent[];
@@ -284,6 +294,9 @@ export interface OneStore {
   saveMemory: () => void;
   syncMemoryAgents: () => void;
   toggleSound: () => void;
+  connectRelay: (url?: string, token?: string) => void;
+  disconnectRelay: () => void;
+  selectRelayHost: (hostId: string) => void;
 }
 
 export function createStore(): OneStore {
@@ -350,9 +363,21 @@ export function createStore(): OneStore {
   const remote = signal<RemoteInfo>({ ok: false });
   const remoteBusy = signal(false);
   const remoteResult = signal<RemoteResult | null>(null);
+  const relayUrl = signal("");
+  const relayToken = signal("");
+  const relayHosts = signal<RelayHost[]>([]);
+  const relayHostId = signal<string | null>(null);
+  const relayState = signal<"off" | "connecting" | "on" | "error">("off");
+  const relayError = signal<string | null>(null);
 
   let interval: number | undefined;
   let platformInterval: number | undefined;
+  let relaySocket: WebSocket | null = null;
+  let relayAutoReconnect = false;
+  let relayReconnectTimer: number | undefined;
+  let relaySeq = 0;
+  const relayPending = new Map<string, (msg: any) => void>();
+  const relayActive = () => relayState() === "on";
   let platformTick = 0;
   let toastTimer: number | undefined;
   let pendingTimer: number | undefined;
@@ -440,6 +465,7 @@ export function createStore(): OneStore {
   };
 
   const refresh = (force = false) => {
+    if (relayActive()) return;
     const text = force ? One.refresh() : One.snapshot();
     applyEnvelope(text);
     const name = selected();
@@ -464,6 +490,24 @@ export function createStore(): OneStore {
       options.set(top.status === "blocked" ? parseOptions(DEMO_TAIL[top.name] ?? "") : []);
       const cached = state().recaps[top.name] ?? DEMO_RECAPS[top.name] ?? null;
       recap.set(cached);
+      return;
+    }
+    if (relayActive()) {
+      if (lastInboxKey === inboxKey(top) && tail()) return;
+      lastInboxKey = inboxKey(top);
+      sendRelayCommand({ action: "read", agent: top.name, lines: 120 }, (msg) => {
+        if (!msg.ok) return;
+        const text = msg.result?.text ?? "";
+        tail.set(text);
+        options.set(top.status === "blocked" ? parseOptions(text) : []);
+        if (top.status === "done") {
+          const saved = state().recaps[top.name];
+          if (saved) recap.set(saved);
+          else if (text) buildRecap(top, text);
+        } else if (top.status === "blocked") {
+          recap.set(state().recaps[top.name] ?? null);
+        }
+      });
       return;
     }
     if (lastInboxKey === inboxKey(top) && tail()) return;
@@ -596,6 +640,37 @@ export function createStore(): OneStore {
       if (includeMessages) loadDemoDetail(agent);
       return;
     }
+    if (relayActive()) {
+      if (includeMessages) {
+        loadingChat.set(true);
+        sendRelayCommand({ action: "messages", agent: name, limit: 120 }, (msg) => {
+          loadingChat.set(false);
+          if (msg.ok) {
+            const result = msg.result || {};
+            messages.set(Array.isArray(result.messages) ? result.messages : []);
+            chatSource.set(result.path || result.source || "relay session");
+          } else {
+            messages.set([]);
+            chatSource.set("");
+          }
+        });
+      }
+      sendRelayCommand({ action: "read", agent: name, lines: 180 }, (msg) => {
+        if (!msg.ok) return;
+        const text = msg.result?.text ?? "";
+        terminal.set(text);
+        tail.set(text);
+        options.set(agent.status === "blocked" ? parseOptions(text) : []);
+        if (agent.status === "blocked" || agent.status === "done") {
+          const saved = state().recaps[agent.name];
+          if (saved) recap.set(saved);
+          else if (text) buildRecap(agent, text);
+        } else {
+          recap.set(state().recaps[agent.name] ?? null);
+        }
+      });
+      return;
+    }
     if (includeMessages) {
       loadingChat.set(true);
       const session = parseJson<{ ok: boolean; source?: string; path?: string; messages?: ChatMessage[] }>(
@@ -650,6 +725,49 @@ export function createStore(): OneStore {
     pending.set(null);
     if (toast()?.startsWith("Sending") || toast()?.includes("take it back")) toast.set(null);
 
+    const finish = (message: string) => {
+      const entry: HistoryEntry = {
+        id: `h-${Date.now()}-${pendingId}`,
+        agent: item.agent,
+        kind: item.kind,
+        value: item.value,
+        at: Date.now(),
+      };
+      const prev = state();
+      let archived = prev.archived;
+      if (item.inboxKey) {
+        archived = [...prev.archived.filter((k) => k !== item.inboxKey), item.inboxKey].slice(-80);
+      }
+      state.set({
+        ...prev,
+        archived,
+        history: [...prev.history, entry].slice(-500),
+      });
+      persist();
+      showToast(message);
+      if (selected() === item.agent) {
+        refreshDetail(item.agent, item.kind === "prompt");
+      }
+      refresh(true);
+    };
+
+    if (relayActive() && !item.agent.startsWith("demo-")) {
+      const payload = item.kind === "keys"
+        ? { action: "send_keys", agent: item.agent, keys: [item.value] }
+        : { action: "prompt", agent: item.agent, text: item.value };
+      sendRelayCommand(payload, (msg) => {
+        if (!msg.ok) {
+          showToast(`Could not send: ${msg.error ?? "unknown error"}`);
+          return;
+        }
+        finish(item.kind === "keys" ? `Sent ${item.label} to ${item.agent}` : `Sent to ${item.agent}`);
+        setTimeout(() => {
+          if (selected() === item.agent) refreshDetail(item.agent, true);
+        }, 400);
+      });
+      return;
+    }
+
     let message = "";
     if (item.agent.startsWith("demo-")) {
       if (item.kind === "keys") message = `Sent ${item.label} to ${item.agent}`;
@@ -669,31 +787,7 @@ export function createStore(): OneStore {
       }
       message = `Sent to ${item.agent}`;
     }
-
-    const entry: HistoryEntry = {
-      id: `h-${Date.now()}-${pendingId}`,
-      agent: item.agent,
-      kind: item.kind,
-      value: item.value,
-      at: Date.now(),
-    };
-    const prev = state();
-    let archived = prev.archived;
-    if (item.inboxKey) {
-      archived = [...prev.archived.filter((k) => k !== item.inboxKey), item.inboxKey].slice(-80);
-    }
-    state.set({
-      ...prev,
-      archived,
-      history: [...prev.history, entry].slice(-500),
-    });
-    persist();
-    showToast(message);
-    if (selected() === item.agent) {
-      refreshDetail(item.agent, item.kind === "prompt");
-    }
-    inboxIndex.set(Math.max(0, inboxIndex() - (screen() === "inbox" ? 0 : 0)));
-    refresh(true);
+    finish(message);
   };
 
   const cancelPending = () => {
@@ -793,6 +887,12 @@ export function createStore(): OneStore {
   };
 
   const focusAgent = (agent: Agent) => {
+    if (relayActive() && !agent.name.startsWith("demo-")) {
+      sendRelayCommand({ action: "focus", agent: agent.name }, (msg) => {
+        showToast(msg.ok ? `Focused ${agent.name} on ${relayHostName()}` : `Focus failed: ${msg.error ?? "unknown error"}`);
+      });
+      return;
+    }
     if (agent.name.startsWith("demo-")) {
       showToast(`Demo agent ${agent.name} is not attached to herdr`);
       return;
@@ -1330,6 +1430,245 @@ export function createStore(): OneStore {
     persist();
   };
 
+  const relayHostName = () => {
+    const id = relayHostId();
+    const host = relayHosts().find((h) => h.hostId === id);
+    return host?.name || id || "relay";
+  };
+
+  const persistRelayHost = (hostId: string) => {
+    const prev = state();
+    state.set({ ...prev, settings: { ...prev.settings, relayHostId: hostId } });
+    persist();
+  };
+
+  const sendRelayRaw = (payload: object): boolean => {
+    if (!relaySocket || relaySocket.readyState !== 1) return false;
+    try {
+      relaySocket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const sendRelayCommand = (payload: object, callback?: (msg: any) => void): void => {
+    const hostId = relayHostId();
+    if (!relayActive() || !hostId || !relaySocket || relaySocket.readyState !== 1) {
+      if (callback) setTimeout(() => callback({ ok: false, error: "Relay is not connected" }), 0);
+      return;
+    }
+    relaySeq += 1;
+    const requestId = `rc-${Date.now()}-${relaySeq}`;
+    if (callback) {
+      relayPending.set(requestId, callback);
+      setTimeout(() => {
+        const cb = relayPending.get(requestId);
+        if (cb) {
+          relayPending.delete(requestId);
+          cb({ ok: false, error: "Request timed out" });
+        }
+      }, 20000);
+    }
+    const sent = sendRelayRaw({ t: "command", hostId, requestId, ...payload });
+    if (!sent && callback) {
+      relayPending.delete(requestId);
+      setTimeout(() => callback({ ok: false, error: "Relay send failed" }), 0);
+    }
+  };
+
+  const applyRemoteSnapshot = (hostId: string, snapshot: any, force: boolean) => {
+    if (hostId !== relayHostId()) return;
+    snap.set({
+      ok: true,
+      connected: true,
+      version: "relay",
+      protocol: 2,
+      events: (snap()?.events ?? 0) + 1,
+      updatedAt: Date.now(),
+      snapshot,
+      error: null,
+    });
+    const current = queue();
+    if (inboxIndex() >= current.length && current.length > 0) inboxIndex.set(current.length - 1);
+    if (screen() === "agent") {
+      const name = selected();
+      if (name && !agents().some((a) => a.name === name)) {
+        selected.set(null);
+        screen.set("inbox");
+      } else if (force && name) {
+        refreshDetail(name, true);
+      } else if (name && view() === "terminal") {
+        refreshDetail(name, false);
+      }
+    }
+    if (screen() === "inbox") refreshInboxTail();
+  };
+
+  const handleRelayMessage = (msg: any) => {
+    switch (msg.t) {
+      case "auth_required":
+        relayAutoReconnect = false;
+        relayState.set("error");
+        relayError.set("Access key required for this relay");
+        showToast("Relay access key required");
+        try { relaySocket?.close(); } catch {}
+        break;
+      case "hosts": {
+        const list: RelayHost[] = Array.isArray(msg.hosts) ? msg.hosts : [];
+        relayHosts.set(list);
+        let id = relayHostId();
+        if (!id || !list.some((h) => h.hostId === id)) {
+          const first = list.find((h) => h.online) ?? list[0];
+          id = first ? first.hostId : null;
+          relayHostId.set(id);
+        }
+        if (id) {
+          persistRelayHost(id);
+          sendRelayRaw({ t: "subscribe", hostId: id });
+          const host = list.find((h) => h.hostId === id);
+          if (host?.snapshot) {
+            applyRemoteSnapshot(id, host.snapshot, true);
+            if (!host.online) {
+              snap.update((prev) => (prev ? { ...prev, connected: false, error: "Host offline" } : prev));
+            }
+          } else {
+            snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: snap()?.events ?? 0, snapshot: { agents: [], panes: [] }, error: null });
+          }
+        } else {
+          snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: 0, snapshot: { agents: [], panes: [] }, error: null });
+        }
+        break;
+      }
+      case "status": {
+        const id = msg.hostId;
+        if (!id) break;
+        relayHosts.set(relayHosts().map((h) => (h.hostId === id ? { ...h, online: true, snapshot: msg.snapshot } : h)));
+        applyRemoteSnapshot(id, msg.snapshot, false);
+        break;
+      }
+      case "response": {
+        const cb = relayPending.get(msg.requestId);
+        if (cb) {
+          relayPending.delete(msg.requestId);
+          cb(msg);
+        }
+        break;
+      }
+      case "error":
+        relayError.set(msg.error || "Relay error");
+        showToast(`Relay error: ${msg.error || "unknown"}`);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const connectRelay = (urlArg?: string, tokenArg?: string) => {
+    const raw = (urlArg ?? relayUrl()).trim();
+    const token = (tokenArg ?? relayToken()).trim();
+    if (!raw) {
+      relayError.set("Relay URL is required");
+      relayState.set("error");
+      return;
+    }
+    relayUrl.set(raw);
+    relayToken.set(token);
+    const prev = state();
+    state.set({ ...prev, settings: { ...prev.settings, relayUrl: raw, relayToken: token } });
+    persist();
+    relayAutoReconnect = false;
+    if (relayReconnectTimer !== undefined) clearTimeout(relayReconnectTimer);
+    if (relaySocket) {
+      try { relaySocket.close(); } catch {}
+      relaySocket = null;
+    }
+    relayPending.clear();
+    relayAutoReconnect = true;
+    relayState.set("connecting");
+    relayError.set(null);
+    let wsUrl = raw;
+    if (wsUrl.startsWith("http://")) wsUrl = "ws://" + wsUrl.slice(7);
+    else if (wsUrl.startsWith("https://")) wsUrl = "wss://" + wsUrl.slice(8);
+    else if (!wsUrl.startsWith("ws://") && !wsUrl.startsWith("wss://")) wsUrl = "ws://" + wsUrl;
+    wsUrl = wsUrl.replace(/\/+$/, "");
+    if (!wsUrl.endsWith("/ws")) wsUrl += "/ws";
+    if (token) wsUrl += `?token=${encodeURIComponent(token)}`;
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (error) {
+      relayState.set("error");
+      relayError.set(String(error));
+      return;
+    }
+    relaySocket = ws;
+    ws.onopen = () => {
+      if (relaySocket !== ws) return;
+      relayState.set("on");
+      relayError.set(null);
+      showToast("Connected to relay");
+      const host = relayHostId();
+      if (host) sendRelayRaw({ t: "subscribe", hostId: host });
+    };
+    ws.onmessage = (event) => {
+      if (relaySocket !== ws) return;
+      const rawData = typeof event.data === "string" ? event.data : "";
+      if (!rawData) return;
+      const msg = parseJson<any>(rawData, null);
+      if (msg) handleRelayMessage(msg);
+    };
+    ws.onclose = () => {
+      if (relaySocket !== ws) return;
+      relaySocket = null;
+      if (relayAutoReconnect) {
+        relayState.set("error");
+        relayError.set("Relay connection closed — reconnecting");
+        relayReconnectTimer = setTimeout(() => {
+          if (relayAutoReconnect && relayUrl().trim()) connectRelay();
+        }, 2000);
+      } else {
+        relayState.set("off");
+      }
+    };
+    ws.onerror = () => {
+      if (relaySocket === ws) relayError.set("Could not connect to relay");
+    };
+  };
+
+  const disconnectRelay = () => {
+    relayAutoReconnect = false;
+    if (relayReconnectTimer !== undefined) clearTimeout(relayReconnectTimer);
+    if (relaySocket) {
+      try { relaySocket.close(); } catch {}
+      relaySocket = null;
+    }
+    relayPending.clear();
+    relayState.set("off");
+    relayError.set(null);
+    relayHosts.set([]);
+    relayHostId.set(null);
+    relayUrl.set("");
+    relayToken.set("");
+    const prev = state();
+    state.set({ ...prev, settings: { ...prev.settings, relayUrl: "", relayToken: "", relayHostId: "" } });
+    persist();
+    showToast("Relay disconnected");
+    refresh(true);
+  };
+
+  const selectRelayHost = (hostId: string) => {
+    relayHostId.set(hostId);
+    persistRelayHost(hostId);
+    sendRelayRaw({ t: "subscribe", hostId });
+    const host = relayHosts().find((h) => h.hostId === hostId);
+    selected.set(null);
+    screen.set("inbox");
+    lastInboxKey = "";
+    if (host?.snapshot) applyRemoteSnapshot(hostId, host.snapshot, true);
+    else snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: 0, snapshot: { agents: [], panes: [] }, error: null });
+  };
+
   const start = () => {
     if (started) return;
     started = true;
@@ -1350,7 +1689,14 @@ export function createStore(): OneStore {
     platformRefresh(true);
     loadRemote();
     loadMemory();
+    const savedSettings = state().settings;
+    relayUrl.set(savedSettings.relayUrl ?? "");
+    relayToken.set(savedSettings.relayToken ?? "");
+    relayHostId.set(savedSettings.relayHostId ? savedSettings.relayHostId : null);
     refresh(true);
+    if ((savedSettings.relayUrl ?? "").trim()) {
+      connectRelay(savedSettings.relayUrl, savedSettings.relayToken ?? "");
+    }
     if (screen() === "inbox") refreshInboxTail();
     interval = setInterval(() => refresh(false), 1400);
     platformInterval = setInterval(() => {
@@ -1369,6 +1715,9 @@ export function createStore(): OneStore {
   };
 
   const stop = () => {
+    relayAutoReconnect = false;
+    if (relayReconnectTimer !== undefined) clearTimeout(relayReconnectTimer);
+    if (relaySocket) { try { relaySocket.close(); } catch {} relaySocket = null; }
     if (interval !== undefined) clearInterval(interval);
     if (platformInterval !== undefined) clearInterval(platformInterval);
     interval = undefined;
@@ -1412,6 +1761,12 @@ export function createStore(): OneStore {
     remote,
     remoteBusy,
     remoteResult,
+    relayUrl,
+    relayToken,
+    relayHosts,
+    relayHostId,
+    relayState,
+    relayError,
     pointPath,
     captureBusy,
     speechBusy,
@@ -1474,5 +1829,8 @@ export function createStore(): OneStore {
     saveMemory,
     syncMemoryAgents,
     toggleSound,
+    connectRelay,
+    disconnectRelay,
+    selectRelayHost,
   };
 }

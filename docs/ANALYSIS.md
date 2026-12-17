@@ -290,3 +290,22 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 - 直接打开即用：手机浏览器无需安装 App；桌面宽屏为双栏，`@media (max-width:780px)` 自动切换为上下布局和触控尺寸。
 - 验证：`tests/m4_remote.rs` 端到端覆盖 Web UI / `/healthz`、Connector 注册、明文 `echo/snapshot/read/prompt`、
   签名加密命令解密以及重放拒绝；本机冒烟验证 Relay 在线列出 `nanoterm-93 / test-t5r / haha-t5s / rpi-extension-t104`。
+
+
+## 10. 多端适配（原生桌面 / iOS 伴侣 / Web / 手机浏览器）
+
+- **统一 Relay 数据面**：浏览器、手机浏览器、NSH 原生桌面端与 NSH iOS 移动伴侣端都可连接到同一个
+  `ons-relay`；Connector 只需主动外连一次，所有客户端共享在线状态与最新快照。
+- **原生端远程模式**（`src/store.ts` + `src/MachinesView.tsx`）：
+  - 新增 `relayUrl / relayToken / relayHosts / relayHostId / relayState / relayError` 信号；
+  - 使用标准 `WebSocket` 连接 `ws(s)://relay/ws?token=…`，自动重订阅、2 秒重连、host 切换；
+  - 收到 `hosts/status` 后转换为与本地 herdr 相同的 `SnapshotEnvelope`，因此 Inbox、侧栏状态分组、
+    Agents 看板、Agent 对话页、Recap/Next Steps 与 1.5 秒撤回缓冲全部复用同一套 UI；
+  - 远程动作：`messages`（本地会话 JSONL）、`read`（终端尾部/阻塞选项解析）、`prompt`、`send_keys`、
+    `focus`；远程状态下不再调用本机 herdr/Rust 数据接口；
+  - Machines 页 `Remote Relay · Web & Mobile client` 卡片支持 URL / Access Key 输入、连接/断开、
+    多 host 切换、状态与错误展示；配置持久化到本地 state。
+- **移动端布局**：iOS 伴侣端保留底部 `Inbox / Agents / Talk / Settings` 触控 Tab 与安全区适配，
+  远程模式下头部显示 `relay · <host> · N agents`；Machines 页面经由 Agents 顶部入口进入。
+- **验证**：NSH headless 测试覆盖 Relay 卡片；使用真实 `ons-relay + ons-connector` 与 `network: "live"`
+  的临时测试确认原生端可连上 Relay 并看到远程主机 `Local Smoke` 及 `nanoterm-93` 等远程 Agent。
