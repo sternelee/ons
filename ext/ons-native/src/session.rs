@@ -6,15 +6,19 @@
 use std::{
     collections::HashMap,
     env, fs,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::Command,
-    time::SystemTime,
+    sync::{Mutex, OnceLock, atomic::{AtomicU64, Ordering}},
+    time::{Duration, SystemTime},
 };
 
+use base64::Engine as _;
 use serde_json::{Map, Value, json};
+use sha1::{Digest, Sha1};
 
 use crate::herdr::home_dir;
+use crate::store::config_dir;
 
 const CUT: usize = 4000;
 
@@ -222,6 +226,242 @@ fn kind_for(path: &str) -> &'static str {
     }
 }
 
+
+// ---- media (images) -----------------------------------------------------------
+
+fn media_dir() -> PathBuf {
+    config_dir().join("media")
+}
+
+fn mime_for_ext(ext: &str) -> &'static str {
+    match ext.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        _ => "application/octet-stream",
+    }
+}
+
+fn ext_for_mime(mime: &str) -> &'static str {
+    match mime.to_ascii_lowercase().split(';').next().unwrap_or("").trim() {
+        "image/png" => "png",
+        "image/jpeg" | "image/jpg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/svg+xml" => "svg",
+        "image/bmp" => "bmp",
+        _ => "png",
+    }
+}
+
+fn image_dims(data: &[u8], ext: &str) -> (u32, u32) {
+    if data.len() >= 24 && &data[..8] == b"\x89PNG\r\n\x1a\n" {
+        let w = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
+        let h = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
+        return (w, h);
+    }
+    if data.len() >= 10 && (&data[..6] == b"GIF87a" || &data[..6] == b"GIF89a") {
+        let w = u16::from_le_bytes([data[6], data[7]]) as u32;
+        let h = u16::from_le_bytes([data[8], data[9]]) as u32;
+        return (w, h);
+    }
+    if data.len() >= 30 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" && &data[12..16] == b"VP8X" {
+        let w = 1 + (data[24] as u32 | ((data[25] as u32) << 8) | ((data[26] as u32) << 16));
+        let h = 1 + (data[27] as u32 | ((data[28] as u32) << 8) | ((data[29] as u32) << 16));
+        return (w, h);
+    }
+    if data.len() > 4 && data[0] == 0xFF && data[1] == 0xD8 {
+        let mut i = 2usize;
+        while i + 9 < data.len() {
+            if data[i] != 0xFF {
+                i += 1;
+                continue;
+            }
+            let mark = data[i + 1];
+            if (mark == 0xC0 || mark == 0xC1 || mark == 0xC2) && i + 9 <= data.len() {
+                let h = u16::from_be_bytes([data[i + 5], data[i + 6]]) as u32;
+                let w = u16::from_be_bytes([data[i + 7], data[i + 8]]) as u32;
+                return (w, h);
+            }
+            if i + 4 > data.len() {
+                break;
+            }
+            let size = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+            if size < 2 {
+                break;
+            }
+            i += 2 + size;
+        }
+    }
+    if ext.eq_ignore_ascii_case("svg") {
+        let head = String::from_utf8_lossy(&data[..data.len().min(3000)]).to_string();
+        let attr = |name: &str| -> Option<f64> {
+            let needle = format!("{name}=\"");
+            let start = head.find(&needle)? + needle.len();
+            let end = head[start..].find('"')? + start;
+            head[start..end].trim().parse::<f64>().ok()
+        };
+        if let (Some(w), Some(h)) = (attr("width"), attr("height")) {
+            return (w.round() as u32, h.round() as u32);
+        }
+        if let Some(pos) = head.find("viewBox=\"") {
+            let start = pos + 9;
+            if let Some(end) = head[start..].find('"') {
+                let parts: Vec<f64> = head[start..start + end]
+                    .split(|c: char| c == ' ' || c == ',')
+                    .filter_map(|x| x.trim().parse::<f64>().ok())
+                    .collect();
+                if parts.len() == 4 {
+                    return (parts[2].round() as u32, parts[3].round() as u32);
+                }
+            }
+        }
+    }
+    (0, 0)
+}
+
+fn prune_media(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    let cutoff = SystemTime::now() - Duration::from_secs(7 * 86400);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !is_image(&path.to_string_lossy()) {
+            continue;
+        }
+        let old = entry.metadata().and_then(|m| m.modified()).map(|m| m < cutoff).unwrap_or(false);
+        if old {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+fn save_image_bytes(data: &[u8], ext: &str, mime: &str) -> Option<Value> {
+    if data.is_empty() || data.len() > 15_000_000 || !is_image(&format!("x.{ext}")) {
+        return None;
+    }
+    let dir = media_dir();
+    fs::create_dir_all(&dir).ok()?;
+    let hash = hex::encode(Sha1::digest(data));
+    let name = format!("{}.{}", &hash[..20], ext);
+    let path = dir.join(&name);
+    if !path.exists() {
+        let tmp = dir.join(format!("{name}.tmp"));
+        fs::write(&tmp, data).ok()?;
+        fs::rename(&tmp, &path).ok()?;
+        prune_media(&dir);
+    }
+    let (w, h) = image_dims(data, ext);
+    Some(json!({
+        "src": format!("file://{}", path.display()),
+        "path": path.display().to_string(),
+        "name": name,
+        "mime": mime,
+        "bytes": data.len(),
+        "w": w,
+        "h": h,
+    }))
+}
+
+fn save_image_base64(data_b64: &str, media_type: &str) -> Option<Value> {
+    let ext = ext_for_mime(media_type);
+    let mime = mime_for_ext(ext);
+    let data = base64::engine::general_purpose::STANDARD.decode(data_b64.as_bytes()).ok()?;
+    save_image_bytes(&data, ext, mime)
+}
+
+fn block_image(block: &Value) -> Option<Value> {
+    if block.get("type").and_then(Value::as_str) != Some("image") {
+        return None;
+    }
+    let source = block.get("source")?;
+    match source.get("type").and_then(Value::as_str).unwrap_or("") {
+        "base64" => {
+            let media = source.get("media_type").and_then(Value::as_str).unwrap_or("image/png");
+            let data = source.get("data").and_then(Value::as_str)?;
+            save_image_base64(data, media)
+        }
+        "url" => {
+            let url = source.get("url").and_then(Value::as_str)?;
+            let mime = if url.starts_with("data:") {
+                url.trim_start_matches("data:").split(';').next().unwrap_or("image/png").to_owned()
+            } else {
+                "image/*".to_owned()
+            };
+            Some(json!({"src": url, "path": url, "mime": mime, "w": 0, "h": 0}))
+        }
+        _ => None,
+    }
+}
+
+fn extract_prompt_content(content: &Value) -> (String, Vec<Value>) {
+    match content {
+        Value::String(s) => (s.clone(), Vec::new()),
+        Value::Array(parts) => {
+            let mut chunks = Vec::new();
+            let mut images = Vec::new();
+            for part in parts {
+                if let Some(text) = part.get("text").and_then(Value::as_str) {
+                    chunks.push(text.to_owned());
+                } else if let Some(text) = part.get("input_text").and_then(Value::as_str) {
+                    chunks.push(text.to_owned());
+                } else if let Some(text) = part.get("output_text").and_then(Value::as_str) {
+                    chunks.push(text.to_owned());
+                } else if let Some(text) = part.get("content").and_then(Value::as_str) {
+                    chunks.push(text.to_owned());
+                } else if let Some(img) = block_image(part) {
+                    images.push(img);
+                }
+            }
+            (chunks.join("\n"), images)
+        }
+        _ => (String::new(), Vec::new()),
+    }
+}
+
+fn result_images(content: &Value) -> Vec<Value> {
+    let mut images = Vec::new();
+    if let Some(arr) = content.as_array() {
+        for b in arr {
+            if let Some(img) = block_image(b) {
+                images.push(img);
+            }
+        }
+    }
+    images
+}
+
+/// Reads a local image and returns it as a data URI for remote clients.
+pub fn media_data_url(raw_path: &str) -> Value {
+    let path = raw_path.strip_prefix("file://").unwrap_or(raw_path);
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp") {
+        return json!({"ok": false, "error": "not an image file"});
+    }
+    let Ok(meta) = fs::metadata(path) else {
+        return json!({"ok": false, "error": "image file not found"});
+    };
+    if meta.len() > 10_000_000 {
+        return json!({"ok": false, "error": "image too large"});
+    }
+    let Ok(data) = fs::read(path) else {
+        return json!({"ok": false, "error": "could not read image"});
+    };
+    let mime = mime_for_ext(&ext);
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+    let (w, h) = image_dims(&data, &ext);
+    json!({
+        "ok": true,
+        "dataUri": format!("data:{mime};base64,{b64}"),
+        "mime": mime,
+        "bytes": data.len(),
+        "w": w,
+        "h": h,
+    })
+}
+
 fn file_card(path: &str, text: Option<&str>, diff: Option<&str>) -> Value {
     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let kind = kind_for(path);
@@ -229,7 +469,7 @@ fn file_card(path: &str, text: Option<&str>, diff: Option<&str>) -> Value {
         let count = t.matches('\n').count();
         if t.is_empty() || t.ends_with('\n') { count } else { count + 1 }
     });
-    json!({
+    let mut card = json!({
         "path": path,
         "name": base_name(path),
         "kind": kind,
@@ -238,7 +478,26 @@ fn file_card(path: &str, text: Option<&str>, diff: Option<&str>) -> Value {
         "lines": lines,
         "text": text.map(|t| cut_chars(t, 20000)),
         "diff": diff.map(|d| cut_chars(d, 12000)),
-    })
+    });
+    if kind == "image" {
+        if let Some(text) = text {
+            if ext == "svg" {
+                if let Some(img) = save_image_bytes(text.as_bytes(), "svg", "image/svg+xml") {
+                    card["image"] = img;
+                }
+            }
+        } else if let Ok(meta) = fs::metadata(path) {
+            if meta.is_file() && meta.len() <= 15_000_000 {
+                if let Ok(data) = fs::read(path) {
+                    let normalized_ext = if ext == "jpeg" { "jpg" } else { ext.as_str() };
+                    if let Some(img) = save_image_bytes(&data, normalized_ext, mime_for_ext(normalized_ext)) {
+                        card["image"] = img;
+                    }
+                }
+            }
+        }
+    }
+    card
 }
 
 fn extract_content(content: &Value) -> String {
@@ -823,37 +1082,70 @@ fn build_tool(name: &str, input: &Value) -> Value {
 }
 
 fn push_user_message(messages: &mut Vec<Value>, text: &str, at: Option<&str>) {
+    push_user_message_with_images(messages, text, at, Vec::new());
+}
+
+fn push_user_message_with_images(messages: &mut Vec<Value>, text: &str, at: Option<&str>, images: Vec<Value>) {
     let blocks = vec![json!({"kind": "text", "text": text})];
-    messages.push(json!({
+    let mut message = json!({
         "role": "user",
         "at": at,
         "ts": at,
         "text": text,
         "blocks": blocks,
-    }));
+    });
+    if !images.is_empty() {
+        message["images"] = Value::Array(images);
+    }
+    messages.push(message);
 }
 
-fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Value {
-    let mut messages: Vec<Value> = Vec::new();
-    let mut cur_idx: Option<usize> = None;
-    let mut tools: HashMap<String, (usize, usize)> = HashMap::new();
-    let mut meta = Map::new();
-    let mut context: u64 = 0;
-    let cat = claude_catalog();
+#[derive(Default)]
+struct ClaudeState {
+    messages: Vec<Value>,
+    cur_idx: Option<usize>,
+    tools: HashMap<String, (usize, usize)>,
+    meta: Map<String, Value>,
+    context: u64,
+}
 
-    for line in lines {
+impl ClaudeState {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn ensure_cur(&mut self, at: Option<&str>) -> usize {
+        if self.cur_idx.is_none() {
+            self.messages.push(json!({
+                "role": "assistant",
+                "at": at,
+                "ts": at,
+                "done": at,
+                "text": "",
+                "blocks": [],
+            }));
+            self.cur_idx = Some(self.messages.len() - 1);
+        }
+        let idx = self.cur_idx.unwrap();
+        if let Some(at) = at {
+            self.messages[idx]["done"] = Value::String(at.to_owned());
+        }
+        idx
+    }
+
+    fn feed_line(&mut self, line: &str, cat: &Value) {
         let trimmed = line.trim();
         if trimmed.is_empty() {
-            continue;
+            return;
         }
-        let Ok(e) = serde_json::from_str::<Value>(trimmed) else { continue };
+        let Ok(e) = serde_json::from_str::<Value>(trimmed) else { return };
         if e.get("isSidechain").and_then(Value::as_bool).unwrap_or(false) {
-            continue;
+            return;
         }
         let kind = e.get("type").and_then(Value::as_str).unwrap_or("");
         let at = e.get("timestamp").and_then(Value::as_str).map(str::to_owned);
         if kind == "system" && e.get("subtype").and_then(Value::as_str) == Some("compact_boundary") {
-            messages.push(json!({
+            self.messages.push(json!({
                 "role": "assistant",
                 "at": at,
                 "ts": at,
@@ -861,7 +1153,7 @@ fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Va
                 "text": "",
                 "blocks": [{"kind": "note", "text": "Conversation compacted"}],
             }));
-            cur_idx = None;
+            self.cur_idx = None;
         }
         if kind == "permission-mode" {
             if let Some(mode) = e.get("permissionMode").and_then(Value::as_str) {
@@ -874,56 +1166,51 @@ fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Va
                     "dontAsk" => "Don't ask",
                     other => other,
                 };
-                meta.insert("mode".into(), Value::String(label.to_owned()));
+                self.meta.insert("mode".into(), Value::String(label.to_owned()));
             }
         }
         if kind == "ai-title" {
             if let Some(title) = e.get("aiTitle").and_then(Value::as_str) {
-                meta.insert("title".into(), Value::String(title.to_owned()));
+                self.meta.insert("title".into(), Value::String(title.to_owned()));
             }
         }
         if let Some(cwd) = e.get("cwd").and_then(Value::as_str) {
-            meta.insert("cwd".into(), Value::String(cwd.to_owned()));
+            self.meta.insert("cwd".into(), Value::String(cwd.to_owned()));
         }
         if let Some(branch) = e.get("gitBranch").and_then(Value::as_str) {
-            meta.insert("branch".into(), Value::String(branch.to_owned()));
+            self.meta.insert("branch".into(), Value::String(branch.to_owned()));
         }
         if let Some(version) = e.get("version").and_then(Value::as_str) {
-            meta.insert("version".into(), Value::String(version.to_owned()));
+            self.meta.insert("version".into(), Value::String(version.to_owned()));
         }
         if kind == "attachment" {
             let attachment = e.get("attachment").cloned().unwrap_or(Value::Null);
-            let origin_kind = attachment
-                .pointer("/origin/kind")
-                .and_then(Value::as_str)
-                .unwrap_or("human");
-            if attachment.get("type").and_then(Value::as_str) == Some("queued_command")
-                && origin_kind == "human"
-            {
+            let origin_kind = attachment.pointer("/origin/kind").and_then(Value::as_str).unwrap_or("human");
+            if attachment.get("type").and_then(Value::as_str) == Some("queued_command") && origin_kind == "human" {
                 if let Some(prompt) = attachment.get("prompt").and_then(Value::as_str) {
                     let text = normalize_user_text(prompt);
                     if !text.is_empty() {
-                        push_user_message(&mut messages, &text, at.as_deref());
-                        cur_idx = None;
+                        push_user_message(&mut self.messages, &text, at.as_deref());
+                        self.cur_idx = None;
                     }
                 }
             }
-            continue;
+            return;
         }
         if kind == "system" && e.get("subtype").and_then(Value::as_str) == Some("local_command") {
             if let Some(out) = e.get("content").and_then(Value::as_str) {
-                parse_local_meta(out, &mut meta);
+                parse_local_meta(out, &mut self.meta);
             }
-            continue;
+            return;
         }
         if kind == "user" {
             let msg = e.get("message").cloned().unwrap_or(Value::Null);
             let content = msg.get("content").cloned().unwrap_or(Value::Null);
             if content.is_string() && content.as_str().unwrap_or("").contains("local-command-stdout") {
-                parse_local_meta(content.as_str().unwrap_or(""), &mut meta);
+                parse_local_meta(content.as_str().unwrap_or(""), &mut self.meta);
             }
             if e.get("isMeta").and_then(Value::as_bool).unwrap_or(false) {
-                continue;
+                return;
             }
             if has_block_type(&content, "tool_result") {
                 if let Some(arr) = content.as_array() {
@@ -932,97 +1219,91 @@ fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Va
                             continue;
                         }
                         let Some(id) = b.get("tool_use_id").and_then(Value::as_str) else { continue };
-                        if let Some((mi, bi)) = tools.get(id).copied() {
+                        if let Some((mi, bi)) = self.tools.get(id).copied() {
                             let result = cut(tool_result_text(b.get("content").unwrap_or(&Value::Null)).trim());
-                            if let Some(block) = messages.get_mut(mi).and_then(|m| m.get_mut("blocks")).and_then(Value::as_array_mut).and_then(|a| a.get_mut(bi)) {
+                            let images = result_images(b.get("content").unwrap_or(&Value::Null));
+                            if let Some(block) = self.messages.get_mut(mi).and_then(|m| m.get_mut("blocks")).and_then(Value::as_array_mut).and_then(|a| a.get_mut(bi)) {
                                 block["result"] = Value::String(result);
                                 block["error"] = Value::Bool(b.get("is_error").and_then(Value::as_bool).unwrap_or(false));
                                 block["pending"] = Value::Bool(false);
+                                if !images.is_empty() {
+                                    block["images"] = Value::Array(images);
+                                }
                             }
                         }
                     }
                 }
-                if let Some(idx) = cur_idx {
+                if let Some(idx) = self.cur_idx {
                     if let Some(at) = at {
-                        messages[idx]["done"] = Value::String(at.clone());
+                        self.messages[idx]["done"] = Value::String(at);
                     }
                 }
-                continue;
+                return;
             }
             if content.is_string() && content.as_str().unwrap_or("").contains("local-command-stdout") {
-                continue;
+                return;
             }
-            let raw_text = extract_content(&content);
-            if raw_text.trim().is_empty() {
-                continue;
+            let (raw_text, prompt_images) = extract_prompt_content(&content);
+            if raw_text.trim().is_empty() && prompt_images.is_empty() {
+                return;
             }
             let mut text = normalize_user_text(&raw_text);
             if text.starts_with("[Request interrupted") {
-                if let Some(idx) = cur_idx {
-                    if let Some(blocks) = messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                if let Some(idx) = self.cur_idx {
+                    if let Some(blocks) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
                         blocks.push(json!({"kind": "note", "text": "Interrupted"}));
                     }
                 }
-                continue;
+                return;
             }
             if text.starts_with("<command-") {
                 if let Some(slash) = slash_from_wrapper(&text) {
                     text = slash;
                 } else {
-                    continue;
+                    return;
                 }
             } else if CC_SKIP.iter().any(|p| text.starts_with(p)) {
-                continue;
+                return;
             }
-            push_user_message(&mut messages, &text, at.as_deref());
-            cur_idx = None;
-            continue;
+            push_user_message_with_images(&mut self.messages, &text, at.as_deref(), prompt_images);
+            self.cur_idx = None;
+            return;
         }
         if kind != "assistant" {
-            continue;
+            return;
         }
         let msg = e.get("message").cloned().unwrap_or(Value::Null);
         let model = msg.get("model").and_then(Value::as_str).unwrap_or("");
         if model.starts_with('<') || e.get("isApiErrorMessage").and_then(Value::as_bool).unwrap_or(false) {
-            continue;
+            return;
         }
         if !model.is_empty() {
-            if let Some(id) = model_id(model, &cat) {
-                let name = model_name(&id, &cat).unwrap_or_else(|| id.clone());
-                meta.insert("model_id".into(), Value::String(id));
-                meta.insert("model".into(), Value::String(name));
+            if let Some(id) = model_id(model, cat) {
+                let name = model_name(&id, cat).unwrap_or_else(|| id.clone());
+                self.meta.insert("model_id".into(), Value::String(id));
+                self.meta.insert("model".into(), Value::String(name));
             }
             if let Some(effort) = e.get("effort").and_then(Value::as_str) {
-                meta.insert("effort".into(), Value::String(effort.to_owned()));
+                self.meta.insert("effort".into(), Value::String(effort.to_owned()));
             }
         }
         if let Some(at) = &at {
-            meta.insert("cache_at".into(), Value::String(at.clone()));
+            self.meta.insert("cache_at".into(), Value::String(at.clone()));
             let ttl = if e.get("promptCacheRequested").and_then(Value::as_str) == Some("1h") { 3600 } else { 300 };
-            meta.insert("cache_ttl_secs".into(), json!(ttl));
+            self.meta.insert("cache_ttl_secs".into(), json!(ttl));
         }
         if let Some(usage) = msg.get("usage") {
             let sum = usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0)
                 + usage.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0)
                 + usage.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0);
             if sum > 0 {
-                context = sum;
+                self.context = sum;
             }
         }
-        if cur_idx.is_none() {
-            messages.push(json!({
-                "role": "assistant",
-                "at": at,
-                "ts": at,
-                "done": at,
-                "text": "",
-                "blocks": [],
-            }));
-            cur_idx = Some(messages.len() - 1);
-        }
-        let idx = cur_idx.unwrap();
-        if let Some(at) = &at {
-            messages[idx]["done"] = Value::String(at.clone());
+        if let Some(idx) = self.cur_idx {
+            if let Some(at) = &at {
+                self.messages[idx]["done"] = Value::String(at.clone());
+            }
         }
         let content = msg.get("content").cloned().unwrap_or(Value::Null);
         let blocks: Vec<Value> = match &content {
@@ -1036,15 +1317,20 @@ fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Va
                 "text" => {
                     let text = b.get("text").and_then(Value::as_str).unwrap_or("").trim();
                     if !text.is_empty() {
-                        if let Some(arr) = messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                        let idx = self.ensure_cur(at.as_deref());
+                        if let Some(arr) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
                             arr.push(json!({"kind": "text", "text": text}));
                         }
+                        let existing = self.messages[idx]["text"].as_str().unwrap_or("").to_owned();
+                        let combined = if existing.is_empty() { text.to_owned() } else { format!("{existing}\n\n{text}") };
+                        self.messages[idx]["text"] = Value::String(combined);
                     }
                 }
                 "thinking" => {
                     let text = b.get("thinking").and_then(Value::as_str).unwrap_or("").trim();
                     if !text.is_empty() {
-                        if let Some(arr) = messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                        let idx = self.ensure_cur(at.as_deref());
+                        if let Some(arr) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
                             arr.push(json!({"kind": "thinking", "text": cut(text)}));
                         }
                     }
@@ -1055,16 +1341,13 @@ fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Va
                     let mut tool = build_tool(name, &input);
                     let id = b.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
                     tool["id"] = Value::String(id.clone());
-                    let block_index = messages[idx]
-                        .get("blocks")
-                        .and_then(Value::as_array)
-                        .map(|a| a.len())
-                        .unwrap_or(0);
-                    if let Some(arr) = messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                    let idx = self.ensure_cur(at.as_deref());
+                    let block_index = self.messages[idx].get("blocks").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+                    if let Some(arr) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
                         arr.push(tool);
                     }
                     if !id.is_empty() {
-                        tools.insert(id, (idx, block_index));
+                        self.tools.insert(id, (idx, block_index));
                     }
                 }
                 _ => {}
@@ -1072,43 +1355,32 @@ fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Va
         }
     }
 
-    // Finalize assistant text and drop empty assistant placeholders.
-    let mut final_messages: Vec<Value> = Vec::new();
-    for mut m in messages {
-        if m.get("role").and_then(Value::as_str) == Some("assistant") {
-            let blocks = m.get("blocks").cloned().unwrap_or_else(|| json!([]));
-            let mut said = Vec::new();
-            if let Some(arr) = blocks.as_array() {
-                for b in arr {
-                    if b.get("kind").and_then(Value::as_str) == Some("text") {
-                        if let Some(t) = b.get("text").and_then(Value::as_str) {
-                            said.push(t.to_owned());
-                        }
-                    }
-                }
-            }
-            if blocks.as_array().map(|a| a.is_empty()).unwrap_or(true) && said.is_empty() {
-                continue;
-            }
-            m["text"] = Value::String(said.join("\n\n"));
-        }
-        final_messages.push(m);
+    fn output(&self, limit: usize) -> Value {
+        let total = self.messages.len();
+        let earlier = if limit > 0 && total > limit { total - limit } else { 0 };
+        let shown = self.messages[earlier..].to_vec();
+        let mut meta = self.meta.clone();
+        meta.insert("context".into(), json!(self.context));
+        let model_id_hint = self.meta.get("model_id").and_then(Value::as_str).map(str::to_owned);
+        json!({
+            "messages": shown,
+            "earlier": earlier,
+            "total": total,
+            "context": self.context,
+            "meta": Value::Object(meta),
+            "controls": claude_controls(model_id_hint.as_deref()),
+        })
     }
-    let earlier = if limit > 0 && final_messages.len() > limit {
-        final_messages.len() - limit
-    } else {
-        0
-    };
-    let shown = if earlier > 0 { final_messages.split_off(earlier) } else { final_messages };
-    let model_id_hint = meta.get("model_id").and_then(Value::as_str).map(str::to_owned);
-    meta.insert("context".into(), json!(context));
-    json!({
-        "messages": shown,
-        "earlier": earlier,
-        "context": context,
-        "meta": Value::Object(meta),
-        "controls": claude_controls(model_id_hint.as_deref()),
-    })
+}
+
+#[allow(dead_code)]
+fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Value {
+    let cat = claude_catalog();
+    let mut state = ClaudeState::new();
+    for line in lines {
+        state.feed_line(&line, &cat);
+    }
+    state.output(limit)
 }
 
 #[allow(dead_code)]
@@ -1260,13 +1532,13 @@ fn parse_codex_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Val
                 if role != "user" && role != "assistant" {
                     continue;
                 }
-                let text = extract_content(payload.get("content").unwrap_or(&Value::Null));
-                let text = text.trim();
-                if text.is_empty() {
+                let (text_raw, images) = extract_prompt_content(payload.get("content").unwrap_or(&Value::Null));
+                let text = text_raw.trim();
+                if text.is_empty() && images.is_empty() {
                     continue;
                 }
                 if role == "user" {
-                    push_user_message(&mut messages, text, at.as_deref());
+                    push_user_message_with_images(&mut messages, text, at.as_deref(), images);
                     cur_idx = None;
                 } else {
                     if cur_idx.is_none() {
@@ -1419,44 +1691,155 @@ fn codex_root() -> PathBuf {
     home_dir().join(".codex").join("sessions")
 }
 
-fn read_rich_file(path: &Path, source: &str, limit: usize) -> Value {
-    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let Ok(file) = fs::File::open(path) else {
-        return json!(EMPTY_RESPONSE);
-    };
-    let lines = BufReader::new(file).lines().map_while(Result::ok);
-    let mut parsed = match source {
-        "claude" => parse_claude_stream(lines, limit),
-        "codex" => parse_codex_stream(lines, limit),
-        _ => {
-            let text: String = lines.collect::<Vec<_>>().join("\n");
-            let mut msgs = parse_generic_text(&text);
-            let earlier = if limit > 0 && msgs.len() > limit { msgs.len() - limit } else { 0 };
-            let shown = if earlier > 0 { msgs.split_off(earlier) } else { msgs };
-            json!({"messages": shown, "earlier": earlier, "context": 0, "meta": {}, "controls": null})
-        }
-    };
+struct CacheEntry {
+    head: Vec<u8>,
+    size: u64,
+    offset: u64,
+    claude: Option<ClaudeState>,
+    result: Option<Value>,
+    tick: u64,
+}
+
+static SESSION_CACHE: OnceLock<Mutex<HashMap<String, CacheEntry>>> = OnceLock::new();
+static CACHE_TICK: AtomicU64 = AtomicU64::new(1);
+
+fn file_head_hash(path: &Path) -> Vec<u8> {
+    let Ok(mut file) = fs::File::open(path) else { return Vec::new() };
+    let mut buf = vec![0u8; 4096];
+    let n = file.read(&mut buf).unwrap_or(0);
+    buf.truncate(n);
+    buf
+}
+
+fn session_meta_fields(parsed: &mut Value, path: &Path, source: &str, size: u64, cache: &str, appended: u64) {
     parsed["ok"] = Value::Bool(true);
     parsed["source"] = Value::String(source.to_owned());
     parsed["harness"] = Value::String(if source == "claude" { "claude-code".into() } else if source == "codex" { "codex".into() } else { "generic".into() });
     parsed["path"] = Value::String(path.display().to_string());
     parsed["size"] = json!(size);
-    parsed
+    parsed["cache"] = Value::String(cache.to_owned());
+    parsed["appendedBytes"] = json!(appended);
+}
+
+fn slice_result(full: &Value, limit: usize) -> Value {
+    let msgs = full.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let total = msgs.len();
+    let earlier = if limit > 0 && total > limit { total - limit } else { 0 };
+    let mut out = full.clone();
+    out["messages"] = Value::Array(msgs[earlier..].to_vec());
+    out["earlier"] = json!(earlier);
+    out["total"] = json!(total);
+    out
+}
+
+fn read_rich_file(path: &Path, source: &str, limit: usize) -> Value {
+    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let head = file_head_hash(path);
+    let key = format!("{source}:{}", path.display());
+    let cache = SESSION_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = cache.lock().unwrap_or_else(|poison| poison.into_inner());
+    let tick = CACHE_TICK.fetch_add(1, Ordering::Relaxed);
+
+    // Hit or incremental append from the previous offset.
+    if let Some(entry) = guard.get_mut(&key) {
+        if head.starts_with(&entry.head) && size >= entry.size {
+            let mut status = "hit";
+            let mut appended = 0u64;
+            if size > entry.size {
+                if let Some(state) = entry.claude.as_mut() {
+                    if let Ok(mut file) = fs::File::open(path) {
+                        if file.seek(SeekFrom::Start(entry.offset)).is_ok() {
+                            let mut buf = Vec::new();
+                            if file.read_to_end(&mut buf).is_ok() {
+                                let consumed = buf.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(0);
+                                if consumed > 0 {
+                                    let cat = claude_catalog();
+                                    let text = String::from_utf8_lossy(&buf[..consumed]);
+                                    for line in text.lines() {
+                                        state.feed_line(line, &cat);
+                                    }
+                                    entry.offset += consumed as u64;
+                                    entry.size = size;
+                                    entry.tick = tick;
+                                    status = "append";
+                                    appended = consumed as u64;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(state) = entry.claude.as_ref() {
+                let mut out = state.output(limit);
+                if status == "hit" {
+                    entry.tick = tick;
+                }
+                session_meta_fields(&mut out, path, source, size, status, appended);
+                return out;
+            }
+            if let Some(full) = entry.result.as_ref() {
+                let mut out = slice_result(full, limit);
+                if status == "hit" {
+                    entry.tick = tick;
+                }
+                session_meta_fields(&mut out, path, source, size, status, appended);
+                return out;
+            }
+        }
+    }
+
+    // Miss / rewrite / appended codex or generic file: parse from the start.
+    let Ok(file) = fs::File::open(path) else {
+        let mut out: Value = serde_json::from_str(EMPTY_RESPONSE).unwrap_or(Value::Null);
+        session_meta_fields(&mut out, path, source, size, "miss", 0);
+        return out;
+    };
+    let lines = BufReader::new(file).lines().map_while(Result::ok);
+    if source == "claude" {
+        let cat = claude_catalog();
+        let mut state = ClaudeState::new();
+        for line in lines {
+            state.feed_line(&line, &cat);
+        }
+        let mut out = state.output(limit);
+        if guard.len() >= 64 {
+            if let Some(old) = guard.iter().min_by_key(|(_, e)| e.tick).map(|(k, _)| k.clone()) {
+                guard.remove(&old);
+            }
+        }
+        guard.insert(key, CacheEntry { head, size, offset: size, claude: Some(state), result: None, tick });
+        session_meta_fields(&mut out, path, source, size, "miss", 0);
+        return out;
+    }
+
+    let full = if source == "codex" {
+        parse_codex_stream(lines, 0)
+    } else {
+        let text: String = lines.collect::<Vec<_>>().join("\n");
+        let msgs = parse_generic_text(&text);
+        json!({"messages": msgs, "earlier": 0, "context": 0, "meta": {}, "controls": null})
+    };
+    if guard.len() >= 64 {
+        if let Some(old) = guard.iter().min_by_key(|(_, e)| e.tick).map(|(k, _)| k.clone()) {
+            guard.remove(&old);
+        }
+    }
+    let mut out = slice_result(&full, limit);
+    guard.insert(key, CacheEntry { head, size, offset: size, claude: None, result: Some(full), tick });
+    session_meta_fields(&mut out, path, source, size, "miss", 0);
+    out
 }
 
 const EMPTY_RESPONSE: &str = r#"{"ok":false,"messages":[],"earlier":0,"context":0,"meta":{},"controls":null}"#;
 
-/// Returns `{ ok, source, path, messages, meta, controls, context, earlier }`
-/// for an agent kind + session id.
-pub fn read_session(kind: &str, id: &str, cwd: &str, limit: usize) -> Value {
+fn locate_session(kind: &str, id: &str, cwd: &str) -> (&'static str, Option<PathBuf>) {
     let kind = kind.to_ascii_lowercase();
     let path_hint = if kind == "path" || id.starts_with('/') {
         Some(PathBuf::from(id))
     } else {
         None
     };
-
-    let (source, path): (&str, Option<PathBuf>) = if let Some(path) = path_hint {
+    if let Some(path) = path_hint {
         let source = if kind.contains("codex") {
             "codex"
         } else if kind.contains("claude") {
@@ -1464,37 +1847,41 @@ pub fn read_session(kind: &str, id: &str, cwd: &str, limit: usize) -> Value {
         } else {
             "generic"
         };
-        (source, Some(path))
-    } else if kind.contains("codex") || kind == "omp" || kind == "omp-agent" {
-        ("codex", pick_file(&codex_root(), id, cwd))
-    } else if kind.contains("claude") {
+        return (source, Some(path));
+    }
+    if kind.contains("codex") || kind == "omp" || kind == "omp-agent" {
+        return ("codex", pick_file(&codex_root(), id, cwd));
+    }
+    if kind.contains("claude") {
         let found = if id.trim().is_empty() {
             pick_latest_for_cwd(&claude_root(), cwd)
         } else {
             pick_file(&claude_root(), id, cwd)
         };
-        ("claude", found)
-    } else if kind.is_empty() {
+        return ("claude", found);
+    }
+    if kind.is_empty() {
         let claude = pick_file(&claude_root(), id, cwd);
         if claude.is_some() {
-            ("claude", claude)
-        } else {
-            ("codex", pick_file(&codex_root(), id, cwd))
+            return ("claude", claude);
         }
-    } else {
-        let claude = pick_file(&claude_root(), id, cwd);
-        if claude.is_some() {
-            ("claude", claude)
-        } else {
-            let codex = pick_file(&codex_root(), id, cwd);
-            if codex.is_some() {
-                ("codex", codex)
-            } else {
-                ("generic", None)
-            }
-        }
-    };
+        return ("codex", pick_file(&codex_root(), id, cwd));
+    }
+    let claude = pick_file(&claude_root(), id, cwd);
+    if claude.is_some() {
+        return ("claude", claude);
+    }
+    let codex = pick_file(&codex_root(), id, cwd);
+    if codex.is_some() {
+        return ("codex", codex);
+    }
+    ("generic", None)
+}
 
+/// Returns `{ ok, source, path, messages, meta, controls, context, earlier, total, cache }`
+/// for an agent kind + session id.
+pub fn read_session(kind: &str, id: &str, cwd: &str, limit: usize) -> Value {
+    let (source, path) = locate_session(kind, id, cwd);
     let Some(path) = path else {
         return json!({
             "ok": false,
@@ -1523,6 +1910,298 @@ pub fn read_session(kind: &str, id: &str, cwd: &str, limit: usize) -> Value {
         });
     }
     read_rich_file(&path, source, limit)
+}
+
+// ---- timeline (prompt-by-prompt) ---------------------------------------------
+
+static TIMELINE_CACHE: OnceLock<Mutex<HashMap<String, (u64, Vec<u8>, Value)>>> = OnceLock::new();
+
+fn user_content_text(content: &Value) -> Option<String> {
+    match content {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(parts) => {
+            if parts.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result")) {
+                return None;
+            }
+            let mut chunks = Vec::new();
+            for b in parts {
+                if let Some(t) = b.get("text").and_then(Value::as_str) {
+                    chunks.push(t.to_owned());
+                } else if let Some(t) = b.get("input_text").and_then(Value::as_str) {
+                    chunks.push(t.to_owned());
+                }
+            }
+            Some(chunks.join("\n"))
+        }
+        _ => None,
+    }
+}
+
+fn timeline_skip(text: &str) -> bool {
+    text.starts_with("<command-")
+        || text.starts_with("[Request interrupted")
+        || CC_SKIP.iter().any(|p| text.starts_with(p))
+        || text.starts_with("<local-command")
+}
+
+fn push_timeline_prompt(prompts: &mut Vec<Value>, tok_maps: &mut Vec<HashMap<String, u64>>, at: Option<&str>, text: &str) -> usize {
+    prompts.push(json!({
+        "at": at,
+        "done": Value::Null,
+        "text": text,
+        "also": [],
+        "reply": "",
+        "edits": [],
+        "cmds": 0,
+        "tools": 0,
+        "tokens": 0,
+    }));
+    tok_maps.push(HashMap::new());
+    prompts.len() - 1
+}
+
+fn parse_claude_timeline_stream<I: Iterator<Item = String>>(lines: I) -> (Vec<Value>, u64) {
+    let mut prompts: Vec<Value> = Vec::new();
+    let mut tok_maps: Vec<HashMap<String, u64>> = Vec::new();
+    let mut cur_idx: Option<usize> = None;
+    let mut context: u64 = 0;
+
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(e) = serde_json::from_str::<Value>(trimmed) else { continue };
+        if e.get("isSidechain").and_then(Value::as_bool).unwrap_or(false) {
+            continue;
+        }
+        let kind = e.get("type").and_then(Value::as_str).unwrap_or("");
+        let at = e.get("timestamp").and_then(Value::as_str).map(str::to_owned);
+
+        let mut said: Option<String> = None;
+        let mut queued = false;
+        if kind == "user" && !e.get("isMeta").and_then(Value::as_bool).unwrap_or(false) {
+            let content = e.pointer("/message/content").cloned().unwrap_or(Value::Null);
+            if let Some(text) = user_content_text(&content) {
+                said = Some(text);
+            }
+        } else if kind == "attachment" {
+            let a = e.get("attachment").cloned().unwrap_or(Value::Null);
+            let origin = a.pointer("/origin/kind").and_then(Value::as_str).unwrap_or("human");
+            if a.get("type").and_then(Value::as_str) == Some("queued_command") && origin == "human" {
+                if let Some(prompt) = a.get("prompt").and_then(Value::as_str) {
+                    said = Some(prompt.to_owned());
+                    queued = true;
+                }
+            }
+        }
+        if let Some(raw) = said {
+            let text = normalize_user_text(&raw);
+            let text = text.trim();
+            if !text.is_empty() && !timeline_skip(text) {
+                if queued {
+                    if let Some(idx) = cur_idx {
+                        if let Some(arr) = prompts[idx].get_mut("also").and_then(Value::as_array_mut) {
+                            arr.push(json!({"at": at, "text": text}));
+                        }
+                    } else {
+                        cur_idx = Some(push_timeline_prompt(&mut prompts, &mut tok_maps, at.as_deref(), text));
+                    }
+                } else {
+                    cur_idx = Some(push_timeline_prompt(&mut prompts, &mut tok_maps, at.as_deref(), text));
+                }
+            }
+            continue;
+        }
+
+        let Some(idx) = cur_idx else { continue };
+        if kind != "assistant" && kind != "user" {
+            continue;
+        }
+        if let Some(at) = &at {
+            prompts[idx]["done"] = Value::String(at.clone());
+        }
+        if kind != "assistant" {
+            continue;
+        }
+        let msg = e.get("message").cloned().unwrap_or(Value::Null);
+        let usage = msg.get("usage").cloned().unwrap_or(Value::Null);
+        if let Some(u) = usage.as_object() {
+            let sum = u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0)
+                + u.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0)
+                + u.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0);
+            if sum > 0 {
+                context = sum;
+            }
+            let out_tokens = u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
+            let msg_id = msg.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+            let map = &mut tok_maps[idx];
+            let entry = map.entry(msg_id).or_insert(0);
+            if out_tokens > *entry {
+                *entry = out_tokens;
+            }
+        }
+        if let Some(blocks) = msg.get("content").and_then(Value::as_array) {
+            for b in blocks {
+                match b.get("type").and_then(Value::as_str).unwrap_or("") {
+                    "text" => {
+                        if let Some(t) = b.get("text").and_then(Value::as_str) {
+                            let t = t.trim();
+                            if !t.is_empty() {
+                                prompts[idx]["reply"] = Value::String(t.to_owned());
+                            }
+                        }
+                    }
+                    "tool_use" => {
+                        prompts[idx]["tools"] = json!(prompts[idx]["tools"].as_u64().unwrap_or(0) + 1);
+                        let name = b.get("name").and_then(Value::as_str).unwrap_or("");
+                        let input = b.get("input").cloned().unwrap_or(Value::Null);
+                        if matches!(name, "Edit" | "Write" | "NotebookEdit" | "MultiEdit") {
+                            let p = input
+                                .get("file_path")
+                                .and_then(Value::as_str)
+                                .or_else(|| input.get("notebook_path").and_then(Value::as_str))
+                                .unwrap_or("");
+                            if !p.is_empty() {
+                                let exists = prompts[idx]["edits"]
+                                    .as_array()
+                                    .map(|a| a.iter().any(|v| v.as_str() == Some(p)))
+                                    .unwrap_or(false);
+                                if !exists {
+                                    if let Some(arr) = prompts[idx].get_mut("edits").and_then(Value::as_array_mut) {
+                                        arr.push(Value::String(p.to_owned()));
+                                    }
+                                }
+                            }
+                        } else if name == "Bash" {
+                            prompts[idx]["cmds"] = json!(prompts[idx]["cmds"].as_u64().unwrap_or(0) + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    for (i, map) in tok_maps.iter().enumerate() {
+        prompts[i]["tokens"] = json!(map.values().sum::<u64>());
+    }
+    (prompts, context)
+}
+
+fn parse_fallback_timeline(path: &Path, source: &str) -> (Vec<Value>, u64) {
+    let Ok(file) = fs::File::open(path) else { return (Vec::new(), 0) };
+    let lines = BufReader::new(file).lines().map_while(Result::ok);
+    let result = if source == "codex" {
+        parse_codex_stream(lines, 0)
+    } else {
+        let text: String = lines.collect::<Vec<_>>().join("\n");
+        let msgs = parse_generic_text(&text);
+        json!({"messages": msgs, "context": 0, "meta": {}})
+    };
+    let mut prompts: Vec<Value> = Vec::new();
+    let mut cur_idx: Option<usize> = None;
+    for m in result.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
+        let role = m.get("role").and_then(Value::as_str).unwrap_or("");
+        let at = m.get("at").and_then(Value::as_str).or_else(|| m.get("ts").and_then(Value::as_str));
+        if role == "user" {
+            let text = m.get("text").and_then(Value::as_str).unwrap_or("").trim();
+            if !text.is_empty() {
+                prompts.push(json!({
+                    "at": at, "done": Value::Null, "text": text, "also": [], "reply": "",
+                    "edits": [], "cmds": 0, "tools": 0, "tokens": 0,
+                }));
+                cur_idx = Some(prompts.len() - 1);
+            }
+            continue;
+        }
+        if role != "assistant" {
+            continue;
+        }
+        let Some(idx) = cur_idx else { continue };
+        if let Some(at) = at {
+            prompts[idx]["done"] = Value::String(at.to_owned());
+        }
+        if let Some(blocks) = m.get("blocks").and_then(Value::as_array) {
+            for b in blocks {
+                match b.get("kind").and_then(Value::as_str).unwrap_or("") {
+                    "text" => {
+                        let t = b.get("text").and_then(Value::as_str).unwrap_or("").trim();
+                        if !t.is_empty() {
+                            prompts[idx]["reply"] = Value::String(t.to_owned());
+                        }
+                    }
+                    "tool" => {
+                        prompts[idx]["tools"] = json!(prompts[idx]["tools"].as_u64().unwrap_or(0) + 1);
+                        if let Some(file) = b.get("file").and_then(|f| f.get("path")).and_then(Value::as_str) {
+                            let exists = prompts[idx]["edits"]
+                                .as_array()
+                                .map(|a| a.iter().any(|v| v.as_str() == Some(file)))
+                                .unwrap_or(false);
+                            if !exists {
+                                if let Some(arr) = prompts[idx].get_mut("edits").and_then(Value::as_array_mut) {
+                                    arr.push(Value::String(file.to_owned()));
+                                }
+                            }
+                        }
+                        if b.get("name").and_then(Value::as_str) == Some("Bash") {
+                            prompts[idx]["cmds"] = json!(prompts[idx]["cmds"].as_u64().unwrap_or(0) + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let context = result.get("context").and_then(Value::as_u64).unwrap_or(0);
+    (prompts, context)
+}
+
+/// Returns `{ ok, source, path, size, context, prompts }` (prompts oldest first).
+pub fn read_timeline(kind: &str, id: &str, cwd: &str) -> Value {
+    let (source, path) = locate_session(kind, id, cwd);
+    let Some(path) = path else {
+        return json!({"ok": false, "source": source, "path": null, "size": 0, "context": 0, "prompts": [], "error": "No local session file found"});
+    };
+    if !path.exists() {
+        return json!({"ok": false, "source": source, "path": path.display().to_string(), "size": 0, "context": 0, "prompts": [], "error": "Session file does not exist"});
+    }
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let head = file_head_hash(&path);
+    let key = format!("{source}:{}", path.display());
+    let cache = TIMELINE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = cache.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Some((cached_size, cached_head, cached)) = guard.get(&key) {
+        if *cached_size == size && *cached_head == head {
+            let mut out = cached.clone();
+            out["cache"] = Value::String("hit".into());
+            return out;
+        }
+    }
+    let (prompts, context) = if source == "claude" {
+        let Ok(file) = fs::File::open(&path) else {
+            return json!({"ok": false, "source": source, "prompts": [], "error": "Could not open session"});
+        };
+        let lines = BufReader::new(file).lines().map_while(Result::ok);
+        parse_claude_timeline_stream(lines)
+    } else {
+        parse_fallback_timeline(&path, source)
+    };
+    let out = json!({
+        "ok": true,
+        "source": source,
+        "path": path.display().to_string(),
+        "size": size,
+        "context": context,
+        "cache": "miss",
+        "prompts": prompts,
+    });
+    if guard.len() >= 64 {
+        if let Some(old) = guard.keys().next().cloned() {
+            guard.remove(&old);
+        }
+    }
+    guard.insert(key, (size, head, out.clone()));
+    out
 }
 
 // ---- slash commands / @ project files ----------------------------------------
@@ -1790,6 +2469,7 @@ pub fn project_files(cwd: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::UNIX_EPOCH;
 
     #[test]
     fn parses_claude_lines() {
@@ -1882,4 +2562,86 @@ mod tests {
         assert!(block["file"]["diff"].as_str().unwrap().contains("- let a = 1;"));
         assert!(block["file"]["diff"].as_str().unwrap().contains("+ let a = 2;"));
     }
+    #[test]
+    fn media_dims_and_data_uri() {
+        // 1x1 PNG
+        let png: Vec<u8> = vec![
+            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R',
+            0, 0, 0, 1, 0, 0, 0, 2, 8, 6, 0, 0, 0,
+        ];
+        assert_eq!(image_dims(&png, "png"), (1, 2));
+        let path = std::env::temp_dir().join(format!("ons-media-{}-{}.png", std::process::id(), now_nanos()));
+        fs::write(&path, &png).unwrap();
+        let value = media_data_url(&path.display().to_string());
+        assert_eq!(value["ok"], true, "media: {value}");
+        assert!(value["dataUri"].as_str().unwrap().starts_with("data:image/png;base64,"));
+        assert_eq!(value["w"], 1);
+        assert_eq!(value["h"], 2);
+        let _ = fs::remove_file(path);
+        assert_eq!(media_data_url("/tmp/ons-missing-image.png")["ok"], false);
+    }
+
+    #[test]
+    fn full_session_cache_reads_incrementally() {
+        let path = std::env::temp_dir().join(format!("ons-session-{}-{}.jsonl", std::process::id(), now_nanos()));
+        let user = json!({"type":"user","timestamp":"2026-01-01T00:00:00Z","message":{"role":"user","content":"First prompt"}});
+        fs::write(&path, format!("{}\n", user)).unwrap();
+        let id = path.display().to_string();
+        let first = read_session("claude", &id, "", 0);
+        assert_eq!(first["cache"], "miss");
+        assert_eq!(first["total"], 1);
+        let second = read_session("claude", &id, "", 0);
+        assert_eq!(second["cache"], "hit");
+        assert_eq!(second["messages"].as_array().unwrap().len(), 1);
+        let assistant = json!({"type":"assistant","timestamp":"2026-01-01T00:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"Done now."}]}});
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(file, "{}", assistant).unwrap();
+        let third = read_session("claude", &id, "", 0);
+        assert_eq!(third["cache"], "append");
+        assert!(third["appendedBytes"].as_u64().unwrap() > 0);
+        assert_eq!(third["total"], 2);
+        assert_eq!(third["messages"][1]["text"], "Done now.");
+        let limited = read_session("claude", &id, "", 1);
+        assert_eq!(limited["cache"], "hit");
+        assert_eq!(limited["earlier"], 1);
+        assert_eq!(limited["messages"].as_array().unwrap().len(), 1);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn timeline_tracks_turns_tokens_edits_and_queued_messages() {
+        let path = std::env::temp_dir().join(format!("ons-timeline-{}-{}.jsonl", std::process::id(), now_nanos()));
+        let lines = vec![
+            json!({"type":"user","timestamp":"2026-01-01T00:00:00Z","message":{"role":"user","content":"Fix the bug"}}).to_string(),
+            json!({"type":"assistant","timestamp":"2026-01-01T00:00:02Z","message":{"id":"a1","role":"assistant","usage":{"input_tokens":100,"cache_read_input_tokens":900,"output_tokens":40},"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/tmp/app.ts"}}]}}).to_string(),
+            json!({"type":"attachment","timestamp":"2026-01-01T00:00:03Z","attachment":{"type":"queued_command","origin":{"kind":"human"},"prompt":"Also update the test"}}).to_string(),
+            json!({"type":"assistant","timestamp":"2026-01-01T00:00:05Z","message":{"id":"a1","role":"assistant","usage":{"input_tokens":100,"cache_read_input_tokens":900,"output_tokens":70},"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"npm test"}},{"type":"text","text":"Fixed the bug and updated tests."}]}}).to_string(),
+            json!({"type":"user","timestamp":"2026-01-01T00:00:10Z","message":{"role":"user","content":"Next task"}}).to_string(),
+        ];
+        fs::write(&path, lines.join("\n")).unwrap();
+        let id = path.display().to_string();
+        let out = read_timeline("claude", &id, "");
+        assert_eq!(out["ok"], true, "timeline: {out}");
+        let prompts = out["prompts"].as_array().unwrap();
+        assert_eq!(prompts.len(), 2);
+        assert_eq!(prompts[0]["text"], "Fix the bug");
+        assert_eq!(prompts[0]["also"].as_array().unwrap().len(), 1);
+        assert_eq!(prompts[0]["also"][0]["text"], "Also update the test");
+        assert_eq!(prompts[0]["edits"][0], "/tmp/app.ts");
+        assert_eq!(prompts[0]["cmds"], 1);
+        assert_eq!(prompts[0]["tools"], 2);
+        assert_eq!(prompts[0]["tokens"], 70);
+        assert_eq!(prompts[0]["reply"], "Fixed the bug and updated tests.");
+        assert_eq!(prompts[1]["text"], "Next task");
+        assert_eq!(out["context"], 1000);
+        let hit = read_timeline("claude", &id, "");
+        assert_eq!(hit["cache"], "hit");
+        let _ = fs::remove_file(&path);
+    }
+
+    fn now_nanos() -> u128 {
+        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+    }
+
 }

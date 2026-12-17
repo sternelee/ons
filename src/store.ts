@@ -33,6 +33,7 @@ import {
   type ChatMeta,
   type HistoryEntry,
   type LlmConfig,
+  type MediaImage,
   type PendingSend,
   type PlatformInfo,
   type RemoteInfo,
@@ -45,6 +46,7 @@ import {
   type RouteDecision,
   type SnapshotEnvelope,
   type SpeechStatus,
+  type TimelinePrompt,
 } from "./model";
 
 const DEMO_AGENTS: Agent[] = [
@@ -119,7 +121,19 @@ const DEMO_TAIL: Record<string, string> = {
 
 const DEMO_CHAT: Record<string, ChatMessage[]> = {
   "demo-claude": [
-    { role: "user", text: "Add Stripe checkout with the payment link flow." },
+    {
+      role: "user",
+      text: "Add Stripe checkout with the payment link flow.",
+      images: [
+        {
+          src: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMjAnIGhlaWdodD0nMTgwJz48cmVjdCB3aWR0aD0nMzIwJyBoZWlnaHQ9JzE4MCcgcng9JzEyJyBmaWxsPScjMjMyMzI2Jy8+PHJlY3QgeD0nMjQnIHk9JzI0JyB3aWR0aD0nMjcyJyBoZWlnaHQ9JzEzMicgcng9JzgnIGZpbGw9JyMyRTJFMzMnIHN0cm9rZT0nIzU1NTU1RScvPjx0ZXh0IHg9JzE2MCcgeT0nOTYnIGZvbnQtZmFtaWx5PSdBcmlhbCcgZm9udC1zaXplPScxOCcgZmlsbD0nI0VERURGMCcgdGV4dC1hbmNob3I9J21pZGRsZSc+U3RyaXBlIENoZWNrb3V0PC90ZXh0Pjwvc3ZnPg==",
+          name: "checkout-preview.svg",
+          mime: "image/svg+xml",
+          w: 320,
+          h: 180,
+        },
+      ],
+    },
     {
       role: "assistant",
       text: "I'll add the stripe dependency and create a checkout route. I need approval to run npm install stripe first.",
@@ -282,12 +296,32 @@ export interface OneStore {
   chatFiles: Signal<string[]>;
   chatCommandsLoading: Signal<boolean>;
   chatFilesLoading: Signal<boolean>;
+  chatTotal: Signal<number>;
+  chatCache: Signal<string>;
+  chatFull: Signal<boolean>;
+  mediaUrls: Signal<Record<string, string>>;
+  mediaErrors: Signal<Record<string, boolean>>;
+  timelineOpen: Signal<boolean>;
+  timeline: Signal<TimelinePrompt[]>;
+  timelineContext: Signal<number>;
+  timelineLoading: Signal<boolean>;
+  timelineError: Signal<string | null>;
+  timelineCache: Signal<string>;
   composerIndex: Signal<number>;
   composerDismissed: Signal<boolean>;
   setComposerInput: (value: string) => void;
   setComposerIndex: (index: number) => void;
   dismissComposer: () => void;
   acceptComposer: () => boolean;
+  loadFullSession: () => void;
+  collapseSession: () => void;
+  mediaSrc: (src: string, path?: string) => string;
+  mediaFailed: (src: string, path?: string) => boolean;
+  resolveMediaPaths: (paths: string[]) => void;
+  openTimeline: () => void;
+  closeTimeline: () => void;
+  toggleTimeline: () => void;
+  refreshTimeline: () => void;
   sidebarOpen: Signal<boolean>;
   memoryText: Signal<string>;
   memoryPath: Signal<string>;
@@ -379,6 +413,64 @@ export interface OneStore {
   cycleChatMode: (label: string) => void;
 }
 
+function collectMediaPaths(messages: ChatMessage[]): string[] {
+  const paths: string[] = [];
+  const add = (img?: MediaImage | null) => {
+    if (!img) return;
+    const p = img.path || (img.src.startsWith("file://") ? img.src.slice(7) : "");
+    if (p && !p.startsWith("data:") && !p.startsWith("http")) paths.push(p);
+  };
+  for (const m of messages) {
+    for (const img of m.images ?? []) add(img);
+    for (const f of m.files ?? []) add(f.image);
+    for (const b of m.blocks ?? []) {
+      if (b.kind !== "tool") continue;
+      add(b.file?.image);
+      for (const img of b.images ?? []) add(img);
+    }
+  }
+  return [...new Set(paths)];
+}
+
+const DEMO_TIMELINE: Record<string, TimelinePrompt[]> = {
+  "demo-claude": [
+    {
+      at: "2026-12-17T10:12:00Z",
+      done: "2026-12-17T10:14:20Z",
+      text: "Add Stripe checkout with the payment link flow.",
+      reply: "I'll add the stripe dependency and create a checkout route. I need approval to run npm install stripe first.",
+      edits: ["/Users/you/code/stripe-checkout/package.json"],
+      cmds: 1,
+      tools: 2,
+      tokens: 1280,
+    },
+  ],
+  "demo-codex": [
+    {
+      at: "2026-12-17T09:40:00Z",
+      done: "2026-12-17T09:44:05Z",
+      text: "Make the list renderer faster.",
+      reply: "Done. Memoized the row component and flattened the nested lists. Latency dropped from 2,400 ms to 310 ms (−87%). All 42 tests pass.",
+      edits: ["/Users/you/code/perf-refactor/src/ListView.tsx", "/Users/you/code/perf-refactor/src/rows.ts"],
+      cmds: 2,
+      tools: 5,
+      tokens: 4210,
+    },
+  ],
+  "demo-opencode": [
+    {
+      at: "2026-12-17T10:30:00Z",
+      done: null,
+      text: "Audit the gateway router for missing auth checks.",
+      reply: "Reading the router and tracing middleware order…",
+      edits: [],
+      cmds: 0,
+      tools: 1,
+      tokens: 380,
+    },
+  ],
+};
+
 export function createStore(): OneStore {
   const snap = signal<SnapshotEnvelope | null>(null);
   const state = signal<PersistedState>(defaultState());
@@ -415,6 +507,17 @@ export function createStore(): OneStore {
   const chatFiles = signal<string[]>([]);
   const chatCommandsLoading = signal(false);
   const chatFilesLoading = signal(false);
+  const chatTotal = signal(0);
+  const chatCache = signal("");
+  const chatFull = signal(false);
+  const mediaUrls = signal<Record<string, string>>({});
+  const mediaErrors = signal<Record<string, boolean>>({});
+  const timelineOpen = signal(false);
+  const timeline = signal<TimelinePrompt[]>([]);
+  const timelineContext = signal(0);
+  const timelineLoading = signal(false);
+  const timelineError = signal<string | null>(null);
+  const timelineCache = signal("");
   const composerIndex = signal(0);
   const composerDismissed = signal(false);
   const sidebarOpen = signal(true);
@@ -474,6 +577,10 @@ export function createStore(): OneStore {
   let started = false;
   let lastInboxKey = "";
   let chatExtrasKey = "";
+  let chatTick = 0;
+  let timelineTick = 0;
+  let timelineKey = "";
+  const inflightMedia = new Set<string>();
 
   const showToast = (text: string) => {
     toast.set(text);
@@ -555,12 +662,30 @@ export function createStore(): OneStore {
   };
 
   const refresh = (force = false) => {
-    if (relayActive()) return;
+    if (relayActive()) {
+      if (screen() === "agent" && selected()) {
+        if (timelineOpen()) {
+          timelineTick += 1;
+          if (timelineTick % 4 === 0) refreshTimeline();
+        }
+        if (view() === "chat" && !loadingChat()) {
+          chatTick += 1;
+          if (chatTick % 5 === 0) refreshDetail(selected()!, true);
+        }
+      }
+      return;
+    }
     const text = force ? One.refresh() : One.snapshot();
     applyEnvelope(text);
     const name = selected();
     if (screen() === "agent" && name) {
-      refreshDetail(name, false);
+      chatTick += 1;
+      const fullRefresh = view() === "chat" && chatTick % 5 === 0 && !loadingChat();
+      refreshDetail(name, fullRefresh);
+      if (timelineOpen()) {
+        timelineTick += 1;
+        if (timelineTick % 2 === 0) refreshTimeline();
+      }
     } else if (screen() === "inbox") {
       refreshInboxTail();
     }
@@ -764,6 +889,8 @@ export function createStore(): OneStore {
     chatFiles.set(DEMO_FILES);
     chatCommandsLoading.set(false);
     chatFilesLoading.set(false);
+    chatTotal.set(messages().length);
+    chatCache.set("demo");
     composerIndex.set(0);
     composerDismissed.set(false);
   };
@@ -778,21 +905,27 @@ export function createStore(): OneStore {
     if (relayActive()) {
       if (includeMessages) {
         loadingChat.set(true);
-        sendRelayCommand({ action: "messages", agent: name, limit: 120 }, (msg) => {
+        sendRelayCommand({ action: "messages", agent: name, limit: chatFull() ? 0 : 120 }, (msg) => {
           loadingChat.set(false);
           if (msg.ok) {
             const result = msg.result || {};
-            messages.set(Array.isArray(result.messages) ? result.messages : []);
+            const list: ChatMessage[] = Array.isArray(result.messages) ? result.messages : [];
+            messages.set(list);
             chatMeta.set(result.meta ?? null);
             chatContext.set(typeof result.context === "number" ? result.context : 0);
             chatControls.set(result.controls ?? null);
             chatSource.set(result.path || result.source || "relay session");
+            chatTotal.set(typeof result.total === "number" ? result.total : list.length + (typeof result.earlier === "number" ? result.earlier : 0));
+            chatCache.set(typeof result.cache === "string" ? result.cache : "");
+            resolveMediaPaths(collectMediaPaths(list));
           } else {
             messages.set([]);
             chatMeta.set(null);
             chatContext.set(0);
             chatControls.set(null);
             chatSource.set("");
+            chatTotal.set(0);
+            chatCache.set("");
           }
         });
       }
@@ -822,15 +955,22 @@ export function createStore(): OneStore {
         meta?: ChatMeta | null;
         controls?: ChatControls | null;
         context?: number;
+        total?: number;
+        earlier?: number;
+        cache?: string;
       }>(
-        One.session(agent.sessionKind, agent.sessionId, agent.cwd, 120),
+        One.session(agent.sessionKind, agent.sessionId, agent.cwd, chatFull() ? 0 : 120),
         { ok: false, messages: [] },
       );
-      messages.set(session.messages ?? []);
+      const list = session.messages ?? [];
+      messages.set(list);
       chatMeta.set(session.meta ?? null);
       chatContext.set(typeof session.context === "number" ? session.context : 0);
       chatControls.set(session.controls ?? null);
       chatSource.set(session.path ?? session.source ?? "");
+      chatTotal.set(typeof session.total === "number" ? session.total : list.length + (session.earlier ?? 0));
+      chatCache.set(session.cache ?? "");
+      resolveMediaPaths(collectMediaPaths(list));
       loadingChat.set(false);
     }
     const pane = parseJson<{ ok: boolean; text?: string }>(One.readPane(agent.paneId, 180), { ok: false });
@@ -854,7 +994,10 @@ export function createStore(): OneStore {
     selected.set(name);
     screen.set("agent");
     view.set("chat");
+    chatFull.set(false);
+    chatTick = 0;
     refreshDetail(name, true);
+    if (timelineOpen()) refreshTimeline();
   };
 
   const backToInbox = () => {
@@ -1055,6 +1198,124 @@ export function createStore(): OneStore {
       return true;
     }
     return false;
+  };
+
+  const loadFullSession = () => {
+    const name = selected();
+    if (!name) return;
+    chatFull.set(true);
+    refreshDetail(name, true);
+  };
+
+  const collapseSession = () => {
+    const name = selected();
+    if (!name) return;
+    chatFull.set(false);
+    refreshDetail(name, true);
+  };
+
+  const mediaPathOf = (src: string, path?: string): string => {
+    if (path) return path;
+    if (src.startsWith("file://")) return src.slice(7);
+    return "";
+  };
+
+  const mediaSrc = (src: string, path?: string): string => {
+    const p = mediaPathOf(src, path);
+    if (!relayActive() || !p || p.startsWith("data:") || p.startsWith("http")) return src;
+    return mediaUrls()[p] ?? "";
+  };
+
+  const mediaFailed = (src: string, path?: string): boolean => {
+    const p = mediaPathOf(src, path);
+    if (!p) return false;
+    return mediaErrors()[p] === true;
+  };
+
+  const resolveMediaPaths = (paths: string[]) => {
+    if (!relayActive()) return;
+    const current = mediaUrls();
+    const errors = mediaErrors();
+    const missing = paths.filter((p) => p && !current[p] && !errors[p] && !inflightMedia.has(p));
+    for (const path of missing) {
+      inflightMedia.add(path);
+      sendRelayCommand({ action: "media", path }, (msg) => {
+        inflightMedia.delete(path);
+        if (msg.ok && typeof msg.result?.dataUri === "string") {
+          mediaUrls.set({ ...mediaUrls(), [path]: msg.result.dataUri });
+        } else {
+          mediaErrors.set({ ...mediaErrors(), [path]: true });
+        }
+      });
+    }
+  };
+
+  const applyTimeline = (result: any) => {
+    timeline.set(Array.isArray(result?.prompts) ? result.prompts : []);
+    timelineContext.set(typeof result?.context === "number" ? result.context : 0);
+    timelineCache.set(typeof result?.cache === "string" ? result.cache : "");
+    timelineError.set(null);
+    timelineLoading.set(false);
+  };
+
+  const refreshTimeline = () => {
+    const cur = selected();
+    if (!cur) return;
+    const agent = agents().find((a) => a.name === cur);
+    if (!agent) return;
+    const key = `${relayHostId() ?? "local"}|${agent.name}|${agent.kind}|${agent.sessionId}|${agent.cwd}`;
+    if (key !== timelineKey) {
+      timelineKey = key;
+      timeline.set([]);
+      timelineContext.set(0);
+      timelineError.set(null);
+      timelineCache.set("");
+      timelineLoading.set(true);
+    }
+    if (agent.name.startsWith("demo-")) {
+      timeline.set(DEMO_TIMELINE[agent.name] ?? []);
+      timelineContext.set(18400);
+      timelineCache.set("demo");
+      timelineError.set(null);
+      timelineLoading.set(false);
+      return;
+    }
+    if (relayActive()) {
+      sendRelayCommand({ action: "timeline", agent: agent.name, kind: agent.kind, cwd: agent.cwd, sessionId: agent.sessionId }, (msg) => {
+        if (key !== timelineKey) return;
+        timelineLoading.set(false);
+        if (msg.ok) applyTimeline(msg.result || {});
+        else {
+          timelineError.set(msg.error || "Could not load timeline");
+          timeline.set([]);
+        }
+      });
+      return;
+    }
+    const res = parseJson<{ ok: boolean; prompts?: TimelinePrompt[]; context?: number; cache?: string; error?: string }>(
+      One.timeline(agent.kind, agent.sessionId, agent.cwd),
+      { ok: false, prompts: [] },
+    );
+    timelineLoading.set(false);
+    if (res.ok) applyTimeline(res);
+    else {
+      timelineError.set(res.error || "Could not load timeline");
+      timeline.set([]);
+    }
+  };
+
+  const openTimeline = () => {
+    timelineOpen.set(true);
+    refreshTimeline();
+  };
+
+  const closeTimeline = () => {
+    timelineOpen.set(false);
+  };
+
+  const toggleTimeline = () => {
+    if (timelineOpen()) closeTimeline();
+    else openTimeline();
   };
 
   const sendDraft = () => {
@@ -1924,6 +2185,10 @@ export function createStore(): OneStore {
     }
     relayPending.clear();
     chatExtrasKey = "";
+    mediaUrls.set({});
+    mediaErrors.set({});
+    inflightMedia.clear();
+    timelineKey = "";
     relayAutoReconnect = true;
     relayState.set("connecting");
     relayError.set(null);
@@ -1985,6 +2250,10 @@ export function createStore(): OneStore {
     }
     relayPending.clear();
     chatExtrasKey = "";
+    mediaUrls.set({});
+    mediaErrors.set({});
+    inflightMedia.clear();
+    timelineKey = "";
     relayState.set("off");
     relayError.set(null);
     relayHosts.set([]);
@@ -2000,6 +2269,10 @@ export function createStore(): OneStore {
 
   const selectRelayHost = (hostId: string) => {
     chatExtrasKey = "";
+    mediaUrls.set({});
+    mediaErrors.set({});
+    inflightMedia.clear();
+    timelineKey = "";
     relayHostId.set(hostId);
     persistRelayHost(hostId);
     sendRelayRaw({ t: "subscribe", hostId });
@@ -2095,6 +2368,17 @@ export function createStore(): OneStore {
     chatFiles,
     chatCommandsLoading,
     chatFilesLoading,
+    chatTotal,
+    chatCache,
+    chatFull,
+    mediaUrls,
+    mediaErrors,
+    timelineOpen,
+    timeline,
+    timelineContext,
+    timelineLoading,
+    timelineError,
+    timelineCache,
     composerIndex,
     composerDismissed,
     sidebarOpen,
@@ -2190,5 +2474,14 @@ export function createStore(): OneStore {
     setComposerIndex,
     dismissComposer,
     acceptComposer,
+    loadFullSession,
+    collapseSession,
+    mediaSrc,
+    mediaFailed,
+    resolveMediaPaths,
+    openTimeline,
+    closeTimeline,
+    toggleTimeline,
+    refreshTimeline,
   };
 }

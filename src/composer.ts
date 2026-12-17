@@ -93,3 +93,10 @@ export function clampComposerIndex(index: number, length: number): number {
   if (length <= 0) return 0;
   return ((index % length) + length) % length;
 }
+
+
+export function suggestionWindow(total: number, selected: number, size = 10): { start: number; end: number } {
+  if (total <= size) return { start: 0, end: total };
+  const start = Math.max(0, Math.min(total - size, selected - Math.floor(size / 2)));
+  return { start, end: start + size };
+}

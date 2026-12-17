@@ -350,3 +350,35 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
     匹配与 Esc 关闭。
 - **验证**：Rust 单测覆盖 rich Claude 工具/思考/结果/context、Edit diff 文件卡片、命令参数与项目文件；
   `nsh test` 覆盖 CLI/Chat 切换、工具步骤折叠、文件卡片、模型/context 元数据、slash/@ 交互与原有体验。
+
+
+## 12. 图片/媒体卡片、Timeline 与 Full session 增量缓存
+
+- **媒体提取与卡片**（`session.rs` + `ChatView.tsx`）：
+  - `extract_prompt_content` 收集用户消息中的 image block（base64 解码、MIME→扩展名、尺寸解析、
+    SHA-1 去重、7 天清理），并写入配置目录 `media/`；发布 `src=file://…` + `path/name/mime/w/h/bytes`；
+  - `tool_result` 中的图片块进入 tool block `images`；`file_card` 对图片文件/ SVG 写入生成 `image` 预览；
+  - 前端新增 `MediaCard` / `MediaGrid`：按宽高比限制在 420×300，加载失败显示 `Image unavailable`，
+    用户消息图片右对齐，工具结果与文件卡片内嵌预览；
+  - Relay 远程模式通过 `resolveMediaPaths` 发送 `media` 动作，Connector 读取并返回 data URI（≤10MB），
+    客户端 `mediaUrls` 缓存、`mediaErrors` 记录失败、切换 host/断开时清空。
+- **Timeline**（`read_timeline` + `TimelineView.tsx`）：
+  - Claude 时间线独立解析：按用户 prompt（及转发的 `queued_command`）划分轮次，记录
+    `at/done/text/also/reply/edits/cmds/tools/tokens` 和最后 context；`output_tokens` 按 message.id 取最大
+    后求和；Codex/generic 从 rich messages 回退生成；
+  - 输出带 size/prefix 缓存；Connector 增加 `timeline` 动作，原生端增加 `One.timeline`；
+  - 面板最新在上，竖线+圆点、working 高亮、点击展开 Markdown 回复和 Changed 列表；实时
+    `parseLiveStats` 读取 CLI `(Xm Ys · ↓ N tokens)`，头部显示总 tokens/context；桌面右侧 332px，
+    移动端底部紧凑展开，Agent 头部 `Timeline / Hide timeline` 切换。
+- **Full session 增量缓存**（`ClaudeState` + `SESSION_CACHE`）：
+  - 解析器重构为有状态 `feed_line`，追加时从 `offset` 读取新完整行；缓存键 `source:path`，
+    用前 4096 字节前缀 + `size >= entry.size` 判定追加，否则重解析回退；
+  - 返回 `total/earlier/cache/appendedBytes`，`limit=0` 返回全量；LRU 限制 64 个会话；
+  - 前端 Full session 开关请求全量并显示 `Full session · N messages` 与缓存状态，可折叠回最近 120 条；
+    后台轮询利用增量缓存定期刷新消息。
+- **命令菜单键盘选择**：slash/@/参数菜单窗口化选中项（10 行 + 上下剩余计数），
+  `↑/↓` 循环、`Tab/Enter` 补全、`Esc` 关闭；Model/Effort/Mode 选项菜单也支持 `↑/↓/Enter/Esc` 与高亮。
+- **验证**：Rust 测试覆盖 `media_dims_and_data_uri`、`full_session_cache_reads_incrementally`、
+  `timeline_tracks_turns_tokens_edits_and_queued_messages`；Relay 集成测试覆盖远程 `media`
+  data URI；UI 测试覆盖媒体卡片说明、Full session 切换、Timeline 展开/关闭、slash 参数选择与
+  Model 菜单键盘选择。`nsh test`: 44 tests, 43 passed, 1 skipped。

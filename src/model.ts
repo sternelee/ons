@@ -138,6 +138,16 @@ export interface RouteDecision {
   error?: string | null;
 }
 
+export interface MediaImage {
+  src: string;
+  path?: string;
+  name?: string;
+  mime?: string;
+  bytes?: number;
+  w?: number;
+  h?: number;
+}
+
 export interface ChatFileCard {
   path: string;
   name: string;
@@ -147,6 +157,7 @@ export interface ChatFileCard {
   lines?: number | null;
   text?: string | null;
   diff?: string | null;
+  image?: MediaImage | null;
 }
 
 export interface ChatLinkCard {
@@ -183,6 +194,7 @@ export interface ChatToolBlock {
   file?: ChatFileCard | null;
   link?: ChatLinkCard | null;
   plan?: string | null;
+  images?: MediaImage[];
 }
 
 export type ChatBlock = ChatTextBlock | ChatNoteBlock | ChatThinkingBlock | ChatToolBlock;
@@ -195,6 +207,7 @@ export interface ChatMessage {
   done?: string | null;
   blocks?: ChatBlock[];
   files?: ChatFileCard[];
+  images?: MediaImage[];
   pending?: boolean;
   queued?: boolean;
 }
@@ -705,4 +718,42 @@ export function formatTokenCount(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1000000) return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`;
   return `${(n / 1000000).toFixed(1)}M`;
+}
+
+
+export interface TimelineAlso {
+  at?: string | null;
+  text: string;
+}
+
+export interface TimelinePrompt {
+  at?: string | null;
+  done?: string | null;
+  text: string;
+  also?: TimelineAlso[];
+  reply?: string;
+  edits?: string[];
+  cmds?: number;
+  tools?: number;
+  tokens?: number;
+}
+
+export interface LiveStats {
+  secs: number;
+  tokens: number;
+}
+
+/** Reads live duration/tokens from a Claude Code/Codex spinner line. */
+export function parseLiveStats(text: string): LiveStats | null {
+  const lines = (text ?? "").split("\n");
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const m = /\(\s*(?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s\s*[·•]\s*↓\s*([\d.]+)(k?)\s*tokens/.exec(lines[i]);
+    if (m) {
+      return {
+        secs: Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3]),
+        tokens: Math.round(parseFloat(m[4]) * (m[5] ? 1000 : 1)),
+      };
+    }
+  }
+  return null;
 }

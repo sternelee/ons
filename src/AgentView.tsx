@@ -12,6 +12,7 @@ import {
   type Agent,
 } from "./model";
 import { ChatPane, ComposerChips, ComposerMenu } from "./ChatView";
+import { TimelinePanel } from "./TimelineView";
 import type { OneStore } from "./store";
 
 export function AgentView(props: { store: OneStore }) {
@@ -66,6 +67,7 @@ function AgentBody(props: { store: OneStore }) {
   };
   const r = () => s.recap();
   const isBlocked = () => a()?.status === "blocked";
+  const compact = () => s.platform().platform === "ios" || s.platform().platform === "android";
 
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
@@ -131,6 +133,7 @@ function AgentBody(props: { store: OneStore }) {
             />
           </If>
           <Btn label="Focus" small onPress={() => a() && s.focusAgent(a()!)} />
+          <Btn label={s.timelineOpen() ? "Hide timeline" : "Timeline"} small tone={s.timelineOpen() ? "accent" : "ghost"} onPress={s.toggleTimeline} />
           <View style={{ flex: 1 }} />
           <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>
             {s.view() === "chat" ? "Chat reads the local session file + tools" : "CLI reads herdr/hc pane output"}
@@ -138,6 +141,8 @@ function AgentBody(props: { store: OneStore }) {
         </View>
       </View>
 
+      <View style={{ flex: 1, minHeight: 0, flexDirection: compact() ? "column" : "row" }}>
+      <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <If when={s.view() === "terminal"} else={<ChatPane store={s} />}>
         <Scroll style={{ flex: 1, backgroundColor: "#19191B" }} contentStyle={{ padding: 0 }}>
           <View selectable style={{ padding: 16 }}>
@@ -316,6 +321,11 @@ function AgentBody(props: { store: OneStore }) {
             <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>CLI reads herdr/hc</Text>
           </View>
         </If>
+      </View>
+      </View>
+      <If when={s.timelineOpen()}>
+        <TimelinePanel store={s} compact={compact()} />
+      </If>
       </View>
     </View>
   );

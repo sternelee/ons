@@ -174,6 +174,8 @@ test("One-style conversation view: message block, recap card and next steps", as
   await app.press("Agent demo-claude");
   const chat = app.texts().join("\n");
   expect(chat).toContain("I'll add the stripe dependency");
+  expect(chat).toContain("checkout-preview.svg");
+  expect(chat).toContain("Show full session · 2");
   expect(chat).toContain("Thought");
   expect(chat).toContain("2 steps");
   expect(chat).toContain("Edited package.json");
@@ -267,4 +269,35 @@ test("slash commands: menu, keyboard navigation, args and @ files", async () => 
   expect(app.texts().join("\n")).not.toContain("Slash commands");
   await app.keyboard.press("enter");
   expect(app.value("id:composer-input")).toBe("");
+});
+
+test("full session toggle and timeline panel", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+  await app.press("Agent demo-claude");
+
+  expect(app.texts().join("\n")).toContain("Show full session · 2");
+  await app.press("Show full session · 2");
+  expect(app.texts().join("\n")).toContain("Full session · 2 messages");
+
+  await app.press("Timeline");
+  let snap = app.texts().join("\n");
+  expect(snap).toContain("Timeline");
+  expect(snap).toContain("1 prompt");
+  expect(snap).toContain("Add Stripe checkout with the payment link flow.");
+  expect(snap).toContain("1 file");
+  expect(snap).toContain("1 command");
+  expect(snap).toContain("↓ 1.3k tokens");
+
+  await app.press("Prompt #1");
+  snap = app.texts().join("\n");
+  expect(snap).toContain("Changed");
+  expect(snap).toContain("stripe-checkout/package.json");
+  expect(snap).toContain("I'll add the stripe dependency");
+
+  await app.press("Close timeline");
+  expect(app.texts().join("\n")).not.toContain("1 prompt");
 });

@@ -195,6 +195,35 @@ fn execute_action(action: &Value) -> Result<Value, String> {
             let cwd = agent_cwd(&agent);
             Ok(session::read_session(&kind, &id, &cwd, limit))
         }
+        "timeline" => {
+            let agent_name = action.get("agent").and_then(Value::as_str).unwrap_or("");
+            let mut kind = action.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();
+            let mut cwd = action.get("cwd").and_then(Value::as_str).unwrap_or("").to_owned();
+            let mut id = action.get("sessionId").and_then(Value::as_str).unwrap_or("").to_owned();
+            if !agent_name.is_empty() {
+                if let Ok(snapshot) = herdr::snapshot() {
+                    if let Some(agent) = find_agent(&snapshot, agent_name) {
+                        if kind.is_empty() { kind = agent_kind(&agent); }
+                        if cwd.is_empty() { cwd = agent_cwd(&agent); }
+                        if id.is_empty() { id = agent_session_id(&agent); }
+                    }
+                }
+            }
+            Ok(session::read_timeline(&kind, &id, &cwd))
+        }
+        "media" => {
+            let path = action.get("path").and_then(Value::as_str).unwrap_or("");
+            if path.is_empty() {
+                Err("media missing path".to_owned())
+            } else {
+                let value = session::media_data_url(path);
+                if value.get("ok").and_then(Value::as_bool) == Some(true) {
+                    Ok(value)
+                } else {
+                    Err(value.get("error").and_then(Value::as_str).unwrap_or("could not read image").to_owned())
+                }
+            }
+        }
         "commands" => {
             let agent_name = action.get("agent").and_then(Value::as_str).unwrap_or("");
             let mut kind = action.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();

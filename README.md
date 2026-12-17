@@ -83,6 +83,29 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
     `Tab/Enter` 补全、`Esc` 关闭、无匹配/加载中状态、`/model` `/effort` 参数菜单与当前值勾选、
     `@` 文件名优先/路径包含/模糊子序列排序；`/` 命令 Enter 后立即发送（不等 1.5s 撤回缓冲），
     完整命令名 Tab 补空格，部分命令名 Enter 先补全再发送；`!` 仍走 shell 确认流
+- **图片 / 媒体卡片**：
+  - Claude 会话中的 base64 图片（用户消息、工具结果、图片文件 Read/Write）会提取到本地
+    `~/.config/nsh-one/media/` 并按 SHA-1 去重，解析 PNG/GIF/WebP/JPEG/SVG 尺寸
+  - Chat 中按比例渲染媒体卡片与文件名/尺寸说明；远程 Relay 模式通过 Connector `media`
+    动作按需拉取为 data URI，并在客户端缓存；失败时显示 `Image unavailable`
+  - 文件卡片中的图片文件直接预览；SVG 写入也可生成预览
+- **Timeline 面板**：
+  - Agent 头部新增 `Timeline` 开关，右侧（移动端底部）显示按 prompt 划分的时间线，最新在上
+  - 每张卡片展示 `#N`、时间、prompt、排队消息 `+N more messages`、完成时间/耗时/tokens/文件数/命令数、
+    回复摘要；点击展开完整 Markdown 回复与 Changed 文件列表
+  - 工作中的最新轮次实时读取 CLI spinner 的耗时与 ↓ tokens；头部显示总 tokens 与 context
+  - 后端 `One.timeline` / Connector `timeline` 动作解析 Claude（`queued_command`、工具调用、token 去重、
+    context）及 Codex/generic 回退，并缓存相同文件大小/前缀的结果
+- **Full session 增量缓存读取**：
+  - Claude 解析器改为有状态 `ClaudeState`（消息、当前 assistant、tool id、meta、context）
+  - `read_session` 使用文件前缀 + 字节偏移缓存：未变化返回 `cache:"hit"`，追加内容只读新增完整行并
+    返回 `cache:"append"`，重写/截断回到 `cache:"miss"`；响应新增 `total` / `earlier` / `cache` / `appendedBytes`
+  - Chat 顶部显示 `M of N messages · cache hit/append/miss` 与 `Show full session · N` /
+    `Full session · N messages` / `Collapse to latest`；后台每 5 次轮询增量刷新消息
+- **命令 / 选项菜单键盘选择**：
+  - Slash、`@` 文件、`/model` `/effort` 参数菜单支持 `↑/↓` 循环选择、`Tab/Enter` 补全、
+    `Esc` 关闭；超过 10 项时自动滚动窗口，选中项始终可见，并显示上下剩余数量
+  - Model / Effort / Mode 选项菜单同样支持 `↑/↓`、`Enter`、`Esc`，高亮当前键盘选中项
 - **多端 Relay 客户端（原生 App 端）**：
   - Machines 页面新增 `Remote Relay · Web & Mobile client` 卡片：填写 Relay URL / Access Key 即可连接，
     支持多 host 切换、自动重连、离线状态提示

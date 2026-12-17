@@ -1,4 +1,4 @@
-import { Clipboard, Scroll, Text, View, effect, keymap, signal } from "nsh";
+import { Clipboard, Image, Scroll, Text, View, effect, keymap, signal } from "nsh";
 import { Avatar, Btn, C, Card, Pill, RecapIcon, SuggestionRow } from "./components";
 import {
   argMatches,
@@ -9,6 +9,7 @@ import {
   completeMention,
   composerMode,
   fileMatches,
+  suggestionWindow,
 } from "./composer";
 import {
   formatTokenCount,
@@ -20,6 +21,7 @@ import {
   type ChatFileCard,
   type ChatMessage,
   type ChatToolBlock,
+  type MediaImage,
 } from "./model";
 import type { OneStore } from "./store";
 
@@ -225,7 +227,75 @@ function MarkdownNonCode(props: { block: MdBlock }) {
   );
 }
 
-function FileCard(props: { file: ChatFileCard; defaultOpen?: boolean }) {
+function MediaCard(props: { store: OneStore; image: MediaImage; caption?: string }) {
+  const s = props.store;
+  const failed = signal(false);
+  const img = () => props.image;
+  const src = () => s.mediaSrc(img().src, img().path);
+  const unavailable = () => failed() || s.mediaFailed(img().src, img().path);
+  const dims = () => {
+    const w = img().w ?? 0;
+    const h = img().h ?? 0;
+    if (w > 0 && h > 0) {
+      const k = Math.min(1, 420 / w, 300 / h);
+      return { width: Math.max(120, Math.round(w * k)), height: Math.max(80, Math.round(h * k)) };
+    }
+    return { width: 340, height: 190 };
+  };
+  const caption = () => {
+    if (props.caption) return props.caption;
+    const name = img().name || (img().path ? img().path!.split("/").filter(Boolean).slice(-1)[0] : "");
+    const size = img().w && img().h ? ` · ${img().w}×${img().h}` : "";
+    return `${name || "image"}${size}`;
+  };
+  return (
+    <View style={{ gap: 4, alignItems: "flex-start" }}>
+      <View
+        style={{
+          width: dims().width,
+          height: dims().height,
+          borderRadius: 10,
+          overflow: "hidden",
+          borderWidth: 1,
+          borderColor: C.border,
+          backgroundColor: "#1B1B1E",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <If when={!!src() && !unavailable()} else={
+          <Text style={{ fontSize: 11, color: C.faint }}>
+            {unavailable() ? "Image unavailable" : src() ? "" : "Loading image…"}
+          </Text>
+        }>
+          <Image
+            src={src()}
+            style={{ width: dims().width, height: dims().height }}
+            onError={() => failed.set(true)}
+          />
+        </If>
+      </View>
+      <If when={!!caption()}>
+        <View selectable>
+          <Text style={{ fontSize: 10.5, color: C.faint, maxWidth: dims().width }}>{caption()}</Text>
+        </View>
+      </If>
+    </View>
+  );
+}
+
+function MediaGrid(props: { store: OneStore; images: MediaImage[]; maxWidth?: string }) {
+  if (props.images.length === 0) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <Each of={props.images} key="index">
+        {(img) => <MediaCard store={props.store} image={img()} />}
+      </Each>
+    </View>
+  );
+}
+
+function FileCard(props: { store: OneStore; file: ChatFileCard; defaultOpen?: boolean }) {
   const open = signal(props.defaultOpen === true);
   const f = () => props.file;
   const what = () => {
@@ -235,7 +305,7 @@ function FileCard(props: { file: ChatFileCard; defaultOpen?: boolean }) {
     if (file.kind === "image") return "Picture";
     return "";
   };
-  const hasBody = () => f().diff != null || f().text != null;
+  const hasBody = () => f().diff != null || f().text != null || !!f().image;
   const diffLines = () => {
     const rows = (f().diff ?? "").split("\n");
     const shown = open() ? rows.slice(0, 260) : rows.slice(0, 10);
@@ -273,6 +343,7 @@ function FileCard(props: { file: ChatFileCard; defaultOpen?: boolean }) {
       </View>
       <If when={hasBody()}>
         <View style={{ borderTopWidth: 1, borderTopColor: C.border }}>
+          <If when={!!f().image} else={
           <If when={f().diff != null} else={<If when={f().kind === "markdown" && f().text != null && (open() || (f().lines ?? 0) <= 24)} else={<CodeBlock text={codeText()} lang={f().lang} />}><View selectable style={{ padding: 12 }}><MarkdownLite text={f().text ?? ""} /></View></If>}>
             <View selectable style={{ backgroundColor: "#1B1B1E", paddingVertical: 6 }}>
               <Each of={diffLines().split("\n")} key="index">
@@ -298,6 +369,11 @@ function FileCard(props: { file: ChatFileCard; defaultOpen?: boolean }) {
                   );
                 }}
               </Each>
+            </View>
+          </If>
+          }>
+            <View style={{ padding: 10 }}>
+              <MediaCard store={props.store} image={f().image!} caption={f().name} />
             </View>
           </If>
         </View>
@@ -344,7 +420,7 @@ function ThinkingBlock(props: { text: string }) {
   );
 }
 
-function ToolBody(props: { block: ChatToolBlock }) {
+function ToolBody(props: { block: ChatToolBlock; store: OneStore }) {
   const b = () => props.block;
   const detailMulti = () => (b().detail ?? "").includes("\n") || (b().detail ?? "").length > 60;
   return (
@@ -369,6 +445,9 @@ function ToolBody(props: { block: ChatToolBlock }) {
           <MarkdownLite text={b().result ?? ""} />
         </View>
       </If>
+      <If when={(b().images?.length ?? 0) > 0}>
+        <MediaGrid store={props.store} images={b().images ?? []} />
+      </If>
       <If when={!b().result && b().pending === true}>
         <Text style={{ fontSize: 11, color: C.faint }}>Running…</Text>
       </If>
@@ -376,7 +455,7 @@ function ToolBody(props: { block: ChatToolBlock }) {
   );
 }
 
-function ToolBlock(props: { block: ChatToolBlock }) {
+function ToolBlock(props: { block: ChatToolBlock; store: OneStore }) {
   const open = signal(false);
   const b = () => props.block;
   const dot = () => (b().pending ? C.amber : b().error ? C.red : C.faint);
@@ -399,13 +478,13 @@ function ToolBlock(props: { block: ChatToolBlock }) {
         </If>
       </View>
       <If when={open()}>
-        <ToolBody block={b()} />
+        <ToolBody block={b()} store={props.store} />
       </If>
     </View>
   );
 }
 
-function ToolRun(props: { blocks: ChatToolBlock[]; messageKey: string }) {
+function ToolRun(props: { blocks: ChatToolBlock[]; messageKey: string; store: OneStore }) {
   const anyPending = () => props.blocks.some((b) => b.pending === true);
   const open = signal(false);
   const list = () => props.blocks;
@@ -431,19 +510,19 @@ function ToolRun(props: { blocks: ChatToolBlock[]; messageKey: string }) {
           <If when={open()}>
             <View style={{ marginLeft: 5, paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: C.border, gap: 4 }}>
               <Each of={list()} key="index">
-                {(b) => <View><ToolBlock block={b()} /></View>}
+                {(b) => <View><ToolBlock block={b()} store={props.store} /></View>}
               </Each>
             </View>
           </If>
         </View>
       }>
-        <ToolBlock block={list()[0]} />
+        <ToolBlock block={list()[0]} store={props.store} />
       </If>
       <Each of={made()} key="index">
         {(b) => (
           <View>
             <If when={!!b().file} else={<If when={!!b().link?.url}><LinkCard link={b().link!} /></If>}>
-              <FileCard file={b().file!} />
+              <FileCard store={props.store} file={b().file!} />
             </If>
           </View>
         )}
@@ -499,13 +578,21 @@ function formatClock(iso?: string | null): string {
   return `${hh}:${mm}`;
 }
 
-function UserMessage(props: { message: ChatMessage; copied: () => void }) {
+function UserMessage(props: { message: ChatMessage; store: OneStore; copied: () => void }) {
   const m = () => props.message;
+  const s = () => props.store;
+  const pics = () => [...(m().images ?? []), ...(m().files ?? []).filter((f) => f.image).map((f) => f.image!)];
+  const docs = () => (m().files ?? []).filter((f) => !f.image);
   return (
     <View style={{ alignItems: "flex-end", gap: 4 }}>
-      <If when={(m().files?.length ?? 0) > 0}>
+      <If when={pics().length > 0}>
+        <View style={{ alignItems: "flex-end" }}>
+          <MediaGrid store={s()} images={pics()} />
+        </View>
+      </If>
+      <If when={docs().length > 0}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, maxWidth: "86%" }}>
-          <Each of={m().files ?? []} key="index">
+          <Each of={docs()} key="index">
             {(f) => (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, height: 32, borderRadius: 9, borderWidth: 1, borderColor: C.border, backgroundColor: "#28282C" }}>
                 <Text style={{ fontSize: 11.5, color: C.soft, numberOfLines: 1 }}>{f().name}</Text>
@@ -558,7 +645,7 @@ function AssistantMessage(props: { message: ChatMessage; store: OneStore; isLast
                   <MarkdownLite text={grp().text ?? ""} />
                 </If>
               }>
-                <ToolRun blocks={grp().blocks ?? []} messageKey="m" />
+                <ToolRun blocks={grp().blocks ?? []} messageKey="m" store={s()} />
               </If>
             </View>
           );
@@ -635,11 +722,27 @@ export function ChatPane(props: { store: OneStore }) {
   return (
     <Scroll style={{ flex: 1 }} contentStyle={{ paddingHorizontal: 22, paddingTop: 18, gap: 16, paddingBottom: 28 }}>
       <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", gap: 16 }}>
+        <If when={s.chatTotal() > 0 && !s.loadingChat()}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Text style={{ fontSize: 10.5, color: C.faint, flex: 1, numberOfLines: 1 }}>
+              {s.chatFull()
+                ? `Full session · ${s.chatTotal()} message${s.chatTotal() === 1 ? "" : "s"}`
+                : `${s.messages().length} of ${s.chatTotal()} messages · ${Math.max(0, s.chatTotal() - s.messages().length)} earlier hidden`}
+              {s.chatCache() ? ` · cache ${s.chatCache()}` : ""}
+            </Text>
+            <If when={!s.chatFull()}>
+              <Btn label={`Show full session · ${s.chatTotal()}`} small onPress={s.loadFullSession} />
+            </If>
+            <If when={s.chatFull() && s.chatTotal() > 120}>
+              <Btn label="Collapse to latest" tone="ghost" small onPress={s.collapseSession} />
+            </If>
+          </View>
+        </If>
         <Each of={s.messages()} key="index">
           {(m) => (
             <View>
               <If when={m().role === "user"} else={<AssistantMessage message={m()} store={s} isLast={false} />}>
-                <UserMessage message={m()} copied={() => s.showToast("Copied reply")} />
+                <UserMessage message={m()} store={s} copied={() => s.showToast("Copied reply")} />
               </If>
             </View>
           )}
@@ -753,8 +856,13 @@ function CommandPanel(props: {
   query: string;
   onPick: (name: string) => void;
 }) {
+  const win = () => suggestionWindow(props.items.length, props.selected);
+  const shown = () => props.items.slice(win().start, win().end);
   return (
     <View>
+      <If when={win().start > 0}>
+        <Text style={{ fontSize: 10, color: C.faint, paddingHorizontal: 12, paddingTop: 5 }}>↑ {win().start} more</Text>
+      </If>
       <If when={props.items.length > 0} else={
         <View style={{ paddingHorizontal: 12, paddingVertical: 12 }}>
           <Text style={{ fontSize: 12, color: C.muted }}>
@@ -763,7 +871,7 @@ function CommandPanel(props: {
         </View>
       }>
         <Scroll style={{ maxHeight: 282 }} contentStyle={{ padding: 4, gap: 1 }}>
-          <Each of={props.items} key="index">
+          <Each of={shown()} key="index">
             {(c, i) => (
               <View
                 role="button"
@@ -777,7 +885,7 @@ function CommandPanel(props: {
                   paddingHorizontal: 10,
                   paddingVertical: 7,
                   borderRadius: 7,
-                  backgroundColor: i() === props.selected ? "#3A3A40" : "transparent",
+                  backgroundColor: win().start + i() === props.selected ? "#3A3A40" : "transparent",
                 }}
               >
                 <View style={{ width: 196, flexDirection: "row", alignItems: "baseline", gap: 5, overflow: "hidden", flexShrink: 0 }}>
@@ -786,7 +894,7 @@ function CommandPanel(props: {
                     <Text style={{ fontSize: 10.5, color: C.faint, fontFamily: C.mono, numberOfLines: 1, flexShrink: 1 }}>{c().args}</Text>
                   </If>
                 </View>
-                <Text style={{ fontSize: 11.5, color: i() === props.selected ? C.soft : C.muted, flex: 1, minWidth: 0, numberOfLines: 1 }}>
+                <Text style={{ fontSize: 11.5, color: win().start + i() === props.selected ? C.soft : C.muted, flex: 1, minWidth: 0, numberOfLines: 1 }}>
                   {c().description}
                 </Text>
                 <Text style={{ fontSize: 10, color: C.faint, flexShrink: 0 }}>{c().source}</Text>
@@ -794,6 +902,9 @@ function CommandPanel(props: {
             )}
           </Each>
         </Scroll>
+      </If>
+      <If when={win().end < props.items.length}>
+        <Text style={{ fontSize: 10, color: C.faint, paddingHorizontal: 12, paddingBottom: 6 }}>↓ {props.items.length - win().end} more</Text>
       </If>
     </View>
   );
@@ -811,8 +922,13 @@ function FilePanel(props: {
     const i = f.lastIndexOf("/");
     return i > 0 ? f.slice(0, i) : "";
   };
+  const win = () => suggestionWindow(props.items.length, props.selected);
+  const shown = () => props.items.slice(win().start, win().end);
   return (
     <View>
+      <If when={win().start > 0}>
+        <Text style={{ fontSize: 10, color: C.faint, paddingHorizontal: 12, paddingTop: 5 }}>↑ {win().start} more</Text>
+      </If>
       <If when={props.items.length > 0} else={
         <View style={{ paddingHorizontal: 12, paddingVertical: 12 }}>
           <Text style={{ fontSize: 12, color: C.muted }}>
@@ -821,7 +937,7 @@ function FilePanel(props: {
         </View>
       }>
         <Scroll style={{ maxHeight: 282 }} contentStyle={{ padding: 4, gap: 1 }}>
-          <Each of={props.items} key="index">
+          <Each of={shown()} key="index">
             {(f, i) => (
               <View
                 role="button"
@@ -835,7 +951,7 @@ function FilePanel(props: {
                   paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 7,
-                  backgroundColor: i() === props.selected ? "#3A3A40" : "transparent",
+                  backgroundColor: win().start + i() === props.selected ? "#3A3A40" : "transparent",
                 }}
               >
                 <Text style={{ fontSize: 11.5, color: C.faint, fontFamily: C.mono, width: 12 }}>@</Text>
@@ -845,6 +961,9 @@ function FilePanel(props: {
             )}
           </Each>
         </Scroll>
+      </If>
+      <If when={win().end < props.items.length}>
+        <Text style={{ fontSize: 10, color: C.faint, paddingHorizontal: 12, paddingBottom: 6 }}>↓ {props.items.length - win().end} more</Text>
       </If>
     </View>
   );
@@ -858,15 +977,20 @@ function ArgPanel(props: {
   current: string;
   onPick: (value: string) => void;
 }) {
+  const win = () => suggestionWindow(props.items.length, props.selected);
+  const shown = () => props.items.slice(win().start, win().end);
   return (
     <View>
+      <If when={win().start > 0}>
+        <Text style={{ fontSize: 10, color: C.faint, paddingHorizontal: 12, paddingTop: 5 }}>↑ {win().start} more</Text>
+      </If>
       <If when={props.items.length > 0} else={
         <View style={{ paddingHorizontal: 12, paddingVertical: 12 }}>
           <Text style={{ fontSize: 12, color: C.muted }}>No {props.command} options match “{props.query}”</Text>
         </View>
       }>
         <Scroll style={{ maxHeight: 282 }} contentStyle={{ padding: 4, gap: 1 }}>
-          <Each of={props.items} key="index">
+          <Each of={shown()} key="index">
             {(o, i) => (
               <View
                 role="button"
@@ -880,7 +1004,7 @@ function ArgPanel(props: {
                   paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 7,
-                  backgroundColor: i() === props.selected ? "#3A3A40" : "transparent",
+                  backgroundColor: win().start + i() === props.selected ? "#3A3A40" : "transparent",
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -899,6 +1023,9 @@ function ArgPanel(props: {
             )}
           </Each>
         </Scroll>
+      </If>
+      <If when={win().end < props.items.length}>
+        <Text style={{ fontSize: 10, color: C.faint, paddingHorizontal: 12, paddingBottom: 6 }}>↓ {props.items.length - win().end} more</Text>
       </If>
     </View>
   );
@@ -1022,6 +1149,15 @@ export function ComposerMenu(props: { store: OneStore; agent: Agent | null; onPi
 export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
   const s = props.store;
   const menu = signal<"model" | "effort" | "mode" | null>(null);
+  const optionIndex = signal(0);
+  const toggleMenu = (field: "model" | "effort" | "mode") => {
+    if (menu() === field) {
+      menu.set(null);
+    } else {
+      optionIndex.set(0);
+      menu.set(field);
+    }
+  };
   const screen = () => readScreen(s.terminal());
   const meta = () => s.chatMeta();
   const controls = () => s.chatControls();
@@ -1034,11 +1170,11 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
   };
   const mode = () => screen().mode || meta()?.mode || "";
   const opts = (field: "model" | "effort" | "mode"): ChatControlOption[] => controls()?.[field]?.options ?? [];
-  const chip = (label: string, active: boolean, onPress?: () => void, testID?: string) => (
+  const chip = (label: string, active: boolean, onPress?: () => void, testID?: string, accessibility?: string) => (
     <View
       testID={testID}
       role={onPress ? "button" : undefined}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibility ?? label}
       onPress={onPress}
       hoverStyle={onPress ? { backgroundColor: "#35353A" } : undefined}
       style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 7, height: 24, borderRadius: 6, backgroundColor: active ? "#35353A" : "transparent" }}
@@ -1072,13 +1208,13 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
           {field === "model" ? "Model · also new sessions' default" : field === "effort" ? "Effort" : "Mode · new sessions start in the one you pick"}
         </Text>
         <Each of={list} key="index">
-          {(o) => (
+          {(o, i) => (
             <View
               role="button"
               accessibilityLabel={`${field} ${o().label}`}
               onPress={() => pick(field, o().value, o().label)}
               hoverStyle={{ backgroundColor: "#35353A" }}
-              style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6 }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: i() === clampComposerIndex(optionIndex(), list.length) ? "#3A3A40" : "transparent" }}
             >
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontSize: 12.5, color: C.text, numberOfLines: 1 }}>{o().label}</Text>
@@ -1095,6 +1231,23 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
       </View>
     );
   };
+  effect(() => {
+    const field = menu();
+    if (!field) return;
+    const list = opts(field);
+    if (list.length === 0) return;
+    const move = (delta: number) => optionIndex.set(clampComposerIndex(optionIndex() + delta, list.length));
+    const offs = [
+      keymap.bind("down", () => move(1), { when: "always" }),
+      keymap.bind("up", () => move(-1), { when: "always" }),
+      keymap.bind("enter", () => {
+        const o = list[clampComposerIndex(optionIndex(), list.length)];
+        pick(field, o.value, o.label);
+      }, { when: "always" }),
+      keymap.bind("escape", () => menu.set(null), { when: "always" }),
+    ];
+    return () => offs.forEach((off) => off());
+  });
   const cacheLeft = () => {
     const at = meta()?.cache_at;
     if (!at) return "";
@@ -1113,14 +1266,14 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
       </If>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 2, paddingHorizontal: 4, flexWrap: "wrap" }}>
         <If when={!!mode()}>
-          {chip(mode(), menu() === "mode", controls()?.mode?.options ? () => menu.set(menu() === "mode" ? null : "mode") : undefined, "chat-mode-chip")}
+          {chip(mode(), menu() === "mode", controls()?.mode?.options ? () => toggleMenu("mode") : undefined, "chat-mode-chip", `Mode ${mode()}`)}
         </If>
         <View style={{ flex: 1 }} />
         <If when={!!model()}>
-          {chip(model(), menu() === "model", controls()?.model?.options ? () => menu.set(menu() === "model" ? null : "model") : undefined, "chat-model-chip")}
+          {chip(model(), menu() === "model", controls()?.model?.options ? () => toggleMenu("model") : undefined, "chat-model-chip", `Model ${model()}`)}
         </If>
         <If when={!!effortLabel()}>
-          {chip(effortLabel(), menu() === "effort", controls()?.effort?.options ? () => menu.set(menu() === "effort" ? null : "effort") : undefined, "chat-effort-chip")}
+          {chip(effortLabel(), menu() === "effort", controls()?.effort?.options ? () => toggleMenu("effort") : undefined, "chat-effort-chip", `Effort ${effortLabel()}`)}
         </If>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, flexWrap: "wrap" }}>

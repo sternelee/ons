@@ -58,6 +58,15 @@ fn relay_web_ui_and_connector_roundtrip() {
     let _ = fs::remove_dir_all(&root);
     let config_dir = root.join("config");
     fs::create_dir_all(&config_dir).unwrap();
+    let media_path = root.join("pixel.png");
+    fs::write(
+        &media_path,
+        [
+            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R',
+            0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
+        ],
+    )
+    .unwrap();
 
     // Device identity for the signed E2EE command path.
     let phone = DeviceKeys::generate();
@@ -262,6 +271,20 @@ fn relay_web_ui_and_connector_roundtrip() {
     let cmd_list = commands["result"]["commands"].as_array().expect("command list");
     let model_cmd = cmd_list.iter().find(|c| c.get("name").and_then(Value::as_str) == Some("model")).expect("model command");
     assert_eq!(model_cmd["args"], "[model]");
+
+    // Plain web command: remote image as a data URI (for media cards).
+    send(
+        &client_writer,
+        &json!({ "t": "command", "hostId": "m4-vps", "requestId": "web-media", "action": "media", "path": media_path.display().to_string() }),
+    );
+    let media = read_until(&mut client_reader, |v| {
+        v.get("t").and_then(Value::as_str) == Some("response")
+            && v.get("requestId").and_then(Value::as_str) == Some("web-media")
+    });
+    assert_eq!(media["ok"], true, "media: {media}");
+    assert!(media["result"]["dataUri"].as_str().unwrap_or("").starts_with("data:image/png;base64,"));
+    assert_eq!(media["result"]["w"], 1);
+    assert_eq!(media["result"]["h"], 1);
 
     // Signed + encrypted device command via the relay.
     let action = json!({"action": "snapshot"});

@@ -208,6 +208,12 @@ impl One {
         session::read_session(&kind, &id, &cwd, limit as usize).to_string()
     }
 
+    /// Reads prompt-by-prompt Timeline turns (at/done/text/also/reply/edits/cmds/tools/tokens)
+    /// plus context tokens for an agent kind + session id.
+    pub fn timeline(kind: String, id: String, cwd: String) -> String {
+        session::read_timeline(&kind, &id, &cwd).to_string()
+    }
+
     /// Lists slash commands for an agent kind and working directory.
     pub fn chat_commands(kind: String, cwd: String) -> String {
         session::chat_commands(&kind, &cwd).to_string()
