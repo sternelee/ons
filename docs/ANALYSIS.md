@@ -339,5 +339,14 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   - Composer 展示 model/effort/mode 可点击标签菜单、context token、cache 倒计时、cwd/branch；
     `/` 命令与 `@` 文件补全菜单；模型/effort 直接发送 `/model {}` `/effort {}`，mode 按选项差
     发送对应次数 Shift+Tab，并可通过 Relay 远程执行。
-- **验证**：Rust 单测覆盖 rich Claude 工具/思考/结果/context、Edit diff 文件卡片、命令与项目文件；
-  `nsh test` 覆盖 CLI/Chat 切换、工具步骤折叠、文件卡片、模型/context 元数据与原有 One 对话体验。
+- **Slash command 支持细节**（`src/composer.ts` + `ChatView.tsx` + `store.ts`）：
+  - 后端命令目录带 `args` / `kind`：Claude 内置命令参数提示、frontmatter `argument-hint`/`args`、
+    skill/plugin/command 来源分类，Codex 也给出内置命令；
+  - 纯函数匹配器：命令按前缀 → 子串/描述/参数匹配；文件按 basename 前缀 → 路径包含 → 模糊子序列；
+  - 菜单支持 `↑/↓` 循环选择、`Tab/Enter` 补全、`Esc` 关闭、悬停/点击选择、加载中与无匹配提示；
+  - `/model ` `/effort ` 打开参数菜单并勾选当前值；完整命令名 Tab 补空格，Enter 直接执行；
+  - 斜杠命令跳过 1.5s 撤回缓冲立即发送，普通回复仍保留撤回；远程 Relay 走 `prompt` 动作；
+  - UI 测试覆盖菜单展示、`/mo` Enter 补全、`/model` 参数方向键选择、`/clear` Tab 补全、`@src/A`
+    匹配与 Esc 关闭。
+- **验证**：Rust 单测覆盖 rich Claude 工具/思考/结果/context、Edit diff 文件卡片、命令参数与项目文件；
+  `nsh test` 覆盖 CLI/Chat 切换、工具步骤折叠、文件卡片、模型/context 元数据、slash/@ 交互与原有体验。

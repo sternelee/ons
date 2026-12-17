@@ -1,5 +1,15 @@
-import { Clipboard, Scroll, Text, View, signal } from "nsh";
+import { Clipboard, Scroll, Text, View, effect, keymap, signal } from "nsh";
 import { Avatar, Btn, C, Card, Pill, RecapIcon, SuggestionRow } from "./components";
+import {
+  argMatches,
+  clampComposerIndex,
+  commandMatches,
+  completeArg,
+  completeCommand,
+  completeMention,
+  composerMode,
+  fileMatches,
+} from "./composer";
 import {
   formatTokenCount,
   readScreen,
@@ -736,43 +746,248 @@ export function ChatPane(props: { store: OneStore }) {
   );
 }
 
+function CommandPanel(props: {
+  items: ReturnType<typeof commandMatches>;
+  selected: number;
+  loading: boolean;
+  query: string;
+  onPick: (name: string) => void;
+}) {
+  return (
+    <View>
+      <If when={props.items.length > 0} else={
+        <View style={{ paddingHorizontal: 12, paddingVertical: 12 }}>
+          <Text style={{ fontSize: 12, color: C.muted }}>
+            {props.loading ? "Loading slash commands…" : props.query ? `No slash commands match “/${props.query}”` : "No slash commands available for this agent"}
+          </Text>
+        </View>
+      }>
+        <Scroll style={{ maxHeight: 282 }} contentStyle={{ padding: 4, gap: 1 }}>
+          <Each of={props.items} key="index">
+            {(c, i) => (
+              <View
+                role="button"
+                accessibilityLabel={`Command ${c().name}`}
+                onPress={() => props.onPick(c().name)}
+                hoverStyle={{ backgroundColor: "#35353A" }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 7,
+                  borderRadius: 7,
+                  backgroundColor: i() === props.selected ? "#3A3A40" : "transparent",
+                }}
+              >
+                <View style={{ width: 196, flexDirection: "row", alignItems: "baseline", gap: 5, overflow: "hidden", flexShrink: 0 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.text, fontFamily: C.mono, numberOfLines: 1 }}>/{c().name}</Text>
+                  <If when={!!c().args}>
+                    <Text style={{ fontSize: 10.5, color: C.faint, fontFamily: C.mono, numberOfLines: 1, flexShrink: 1 }}>{c().args}</Text>
+                  </If>
+                </View>
+                <Text style={{ fontSize: 11.5, color: i() === props.selected ? C.soft : C.muted, flex: 1, minWidth: 0, numberOfLines: 1 }}>
+                  {c().description}
+                </Text>
+                <Text style={{ fontSize: 10, color: C.faint, flexShrink: 0 }}>{c().source}</Text>
+              </View>
+            )}
+          </Each>
+        </Scroll>
+      </If>
+    </View>
+  );
+}
+
+function FilePanel(props: {
+  items: string[];
+  selected: number;
+  loading: boolean;
+  query: string;
+  onPick: (path: string) => void;
+}) {
+  const base = (f: string) => f.slice(f.lastIndexOf("/") + 1);
+  const dir = (f: string) => {
+    const i = f.lastIndexOf("/");
+    return i > 0 ? f.slice(0, i) : "";
+  };
+  return (
+    <View>
+      <If when={props.items.length > 0} else={
+        <View style={{ paddingHorizontal: 12, paddingVertical: 12 }}>
+          <Text style={{ fontSize: 12, color: C.muted }}>
+            {props.loading ? "Loading project files…" : props.query ? `No files match “@${props.query}”` : "No project files available here"}
+          </Text>
+        </View>
+      }>
+        <Scroll style={{ maxHeight: 282 }} contentStyle={{ padding: 4, gap: 1 }}>
+          <Each of={props.items} key="index">
+            {(f, i) => (
+              <View
+                role="button"
+                accessibilityLabel={`Mention ${f()}`}
+                onPress={() => props.onPick(f())}
+                hoverStyle={{ backgroundColor: "#35353A" }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 9,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 7,
+                  backgroundColor: i() === props.selected ? "#3A3A40" : "transparent",
+                }}
+              >
+                <Text style={{ fontSize: 11.5, color: C.faint, fontFamily: C.mono, width: 12 }}>@</Text>
+                <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.text, fontFamily: C.mono, numberOfLines: 1, flexShrink: 0, maxWidth: 240 }}>{base(f())}</Text>
+                <Text style={{ fontSize: 11, color: C.faint, fontFamily: C.mono, flex: 1, minWidth: 0, numberOfLines: 1 }}>{dir(f())}</Text>
+              </View>
+            )}
+          </Each>
+        </Scroll>
+      </If>
+    </View>
+  );
+}
+
+function ArgPanel(props: {
+  command: "model" | "effort";
+  items: ChatControlOption[];
+  selected: number;
+  query: string;
+  current: string;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <View>
+      <If when={props.items.length > 0} else={
+        <View style={{ paddingHorizontal: 12, paddingVertical: 12 }}>
+          <Text style={{ fontSize: 12, color: C.muted }}>No {props.command} options match “{props.query}”</Text>
+        </View>
+      }>
+        <Scroll style={{ maxHeight: 282 }} contentStyle={{ padding: 4, gap: 1 }}>
+          <Each of={props.items} key="index">
+            {(o, i) => (
+              <View
+                role="button"
+                accessibilityLabel={`Arg ${o().value}`}
+                onPress={() => props.onPick(o().value)}
+                hoverStyle={{ backgroundColor: "#35353A" }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 7,
+                  backgroundColor: i() === props.selected ? "#3A3A40" : "transparent",
+                }}
+              >
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: "row", alignItems: "baseline", gap: 7 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.text, numberOfLines: 1 }}>{o().label}</Text>
+                    <Text style={{ fontSize: 10.5, color: C.faint, fontFamily: C.mono }}>{o().value}</Text>
+                  </View>
+                  <If when={!!o().description}>
+                    <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{o().description}</Text>
+                  </If>
+                </View>
+                <If when={o().value.toLowerCase() === props.current.toLowerCase() || o().label.toLowerCase() === props.current.toLowerCase()}>
+                  <Text style={{ fontSize: 12, color: C.soft }}>✓</Text>
+                </If>
+              </View>
+            )}
+          </Each>
+        </Scroll>
+      </If>
+    </View>
+  );
+}
+
 export function ComposerMenu(props: { store: OneStore; agent: Agent | null; onPick: (text: string) => void }) {
   const s = props.store;
   const draft = () => s.draft();
-  const mode = () => {
-    const v = draft();
-    const slash = /^\/(\S*)$/.exec(v);
-    if (slash) return { kind: "slash" as const, query: slash[1].toLowerCase() };
-    const at = /(?:^|\s)@([^\s]*)$/.exec(v);
-    if (at) return { kind: "files" as const, query: at[1].toLowerCase() };
-    return null;
-  };
+  const mode = () => (s.composerDismissed() ? null : composerMode(draft()));
   const commands = () => {
     const m = mode();
-    if (!m || m.kind !== "slash") return [];
-    const q = m.query;
-    const all = s.chatCommands();
-    const starts = all.filter((c) => c.name.toLowerCase().startsWith(q) || (c.name.toLowerCase().split(":").pop() ?? "").startsWith(q));
-    const rest = all.filter((c) => !starts.includes(c) && (c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q)));
-    return [...starts, ...rest].slice(0, 8);
+    return m?.kind === "commands" ? commandMatches(s.chatCommands(), m.query) : [];
   };
   const files = () => {
     const m = mode();
-    if (!m || m.kind !== "files") return [];
-    const q = m.query;
-    return s.chatFiles().filter((f) => f.toLowerCase().includes(q)).slice(0, 8);
+    return m?.kind === "files" ? fileMatches(s.chatFiles(), m.query) : [];
   };
+  const args = () => {
+    const m = mode();
+    return m?.kind === "args" ? argMatches(s.chatControls(), m.command, m.query) : [];
+  };
+  const count = () => {
+    const m = mode();
+    if (!m) return 0;
+    return m.kind === "commands" ? commands().length : m.kind === "files" ? files().length : args().length;
+  };
+  const selected = () => clampComposerIndex(s.composerIndex(), count());
+  const loading = () => (mode()?.kind === "files" ? s.chatFilesLoading() : s.chatCommandsLoading());
+  const currentArg = () => {
+    const screen = readScreen(s.terminal());
+    const meta = s.chatMeta();
+    const m = mode();
+    if (m?.kind !== "args") return "";
+    return m.command === "model" ? (screen.model || meta?.model || "") : (screen.effort || meta?.effort || "");
+  };
+
+  effect(() => {
+    const m = mode();
+    if (!m) return;
+    const n = count();
+    const move = (delta: number) => {
+      if (n > 0) s.setComposerIndex(clampComposerIndex(s.composerIndex() + delta, n));
+    };
+    const offs = [
+      keymap.bind("down", () => move(1), { when: "always" }),
+      keymap.bind("up", () => move(-1), { when: "always" }),
+      keymap.bind("tab", () => {
+        if (s.acceptComposer()) return;
+        if (m.kind === "commands") {
+          const list = commands();
+          if (list.length > 0) props.onPick(completeCommand(list[selected()].name));
+        } else if (m.kind === "args") {
+          const list = args();
+          if (list.length > 0) {
+            props.onPick(completeArg(m.command, list[selected()].value));
+            s.dismissComposer();
+          }
+        }
+      }, { when: "always" }),
+      keymap.bind("escape", () => {
+        s.dismissComposer();
+      }, { when: "always" }),
+    ];
+    return () => offs.forEach((off) => off());
+  });
+
   const pickCommand = (name: string) => {
-    props.onPick(`/${name} `);
+    props.onPick(completeCommand(name));
   };
   const pickFile = (path: string) => {
-    const v = draft();
-    const replaced = v.replace(/(?:^|\s)@([^\s]*)$/, (match) => (match.startsWith(" ") ? ` @${path} ` : `@${path} `));
-    props.onPick(replaced);
+    props.onPick(completeMention(draft(), path));
   };
-  const modeValue = () => mode();
+  const pickArg = (value: string) => {
+    const m = mode();
+    if (m?.kind !== "args") return;
+    props.onPick(completeArg(m.command, value));
+    s.dismissComposer();
+  };
+
+  const title = () => {
+    const m = mode();
+    if (!m) return "";
+    if (m.kind === "commands") return m.query ? `Slash commands · matches for “/${m.query}”` : `Slash commands · ${s.chatCommands().length}`;
+    if (m.kind === "files") return m.query ? `Files · matches for “@${m.query}”` : `Files · ${s.chatFiles().length}`;
+    return `${m.command === "model" ? "Model" : "Effort"} argument · /${m.command}${m.query ? ` ${m.query}` : ""}`;
+  };
+
   return (
-    <If when={mode() !== null && (mode()!.kind === "slash" ? commands().length > 0 : files().length > 0)}>
+    <If when={mode() !== null}>
       <View
         style={{
           borderRadius: 12,
@@ -780,46 +995,24 @@ export function ComposerMenu(props: { store: OneStore; agent: Agent | null; onPi
           borderColor: C.border,
           backgroundColor: "#28282C",
           overflow: "hidden",
-          maxWidth: 720,
+          maxWidth: 760,
           width: "100%",
           alignSelf: "center",
           marginBottom: 2,
         }}
       >
-        <If when={modeValue()?.kind === "slash"} else={
-          <View style={{ padding: 4, gap: 1 }}>
-            <Each of={files()} key="index">
-              {(f) => (
-                <View
-                  role="button"
-                  accessibilityLabel={`Mention ${f()}`}
-                  onPress={() => pickFile(f())}
-                  hoverStyle={{ backgroundColor: "#35353A" }}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }}
-                >
-                  <Text style={{ fontSize: 12, color: C.soft, fontFamily: C.mono, numberOfLines: 1 }}>@{f()}</Text>
-                </View>
-              )}
-            </Each>
-          </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 5, borderBottomWidth: 1, borderBottomColor: "#35353A" }}>
+          <Text style={{ fontSize: 10.5, fontWeight: "600", color: C.muted, flex: 1, numberOfLines: 1 }}>{title()}</Text>
+          <Text style={{ fontSize: 10, color: C.faint }}>↑↓ move · Tab/Enter insert · Esc close</Text>
+        </View>
+        <If when={mode()?.kind === "commands"} else={
+          <If when={mode()?.kind === "files"} else={
+            <ArgPanel command={(mode() as { command: "model" | "effort" }).command} items={args()} selected={selected()} query={(mode() as { query: string }).query} current={currentArg()} onPick={pickArg} />
+          }>
+            <FilePanel items={files()} selected={selected()} loading={loading()} query={(mode() as { query: string }).query} onPick={pickFile} />
+          </If>
         }>
-          <View style={{ padding: 4, gap: 1 }}>
-            <Each of={commands()} key="index">
-              {(c) => (
-                <View
-                  role="button"
-                  accessibilityLabel={`Command ${c().name}`}
-                  onPress={() => pickCommand(c().name)}
-                  hoverStyle={{ backgroundColor: "#35353A" }}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 }}
-                >
-                  <Text style={{ fontSize: 12.5, color: C.text, fontFamily: C.mono, width: 150, numberOfLines: 1 }}>/{c().name}</Text>
-                  <Text style={{ fontSize: 11.5, color: C.muted, flex: 1, minWidth: 0, numberOfLines: 1 }}>{c().description}</Text>
-                  <Text style={{ fontSize: 10, color: C.faint }}>{c().source}</Text>
-                </View>
-              )}
-            </Each>
-          </View>
+          <CommandPanel items={commands()} selected={selected()} loading={loading()} query={(mode() as { query: string }).query} onPick={pickCommand} />
         </If>
       </View>
     </If>

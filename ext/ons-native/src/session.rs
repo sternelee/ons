@@ -1527,45 +1527,46 @@ pub fn read_session(kind: &str, id: &str, cwd: &str, limit: usize) -> Value {
 
 // ---- slash commands / @ project files ----------------------------------------
 
-const CLAUDE_BUILTINS: &[(&str, &str)] = &[
-    ("add-dir", "Add a working directory"),
-    ("agents", "Manage agent configurations"),
-    ("btw", "Ask a side question without interrupting"),
-    ("clear", "Start a new conversation"),
-    ("compact", "Summarise the conversation to free context"),
-    ("config", "Open settings"),
-    ("context", "Show what fills the context"),
-    ("cost", "Show this session's cost"),
-    ("doctor", "Check the installation"),
-    ("effort", "Set the reasoning effort"),
-    ("export", "Export the conversation"),
-    ("help", "Show help"),
-    ("hooks", "Manage hooks"),
-    ("init", "Write a CLAUDE.md for this project"),
-    ("login", "Sign in"),
-    ("logout", "Sign out"),
-    ("mcp", "Manage MCP servers"),
-    ("memory", "Edit memory files"),
-    ("model", "Choose the model"),
-    ("permissions", "Manage tool permissions"),
-    ("plugin", "Manage plugins"),
-    ("release-notes", "What's new"),
-    ("resume", "Resume an earlier conversation"),
-    ("review", "Review a pull request"),
-    ("rewind", "Go back to an earlier point"),
-    ("security-review", "Review the pending changes for security"),
-    ("status", "Show version, model and account"),
-    ("statusline", "Set up the status line"),
-    ("todos", "Show the to-do list"),
-    ("usage", "Show plan usage limits"),
-    ("vim", "Toggle vim editing"),
+const CLAUDE_BUILTINS: &[(&str, &str, &str)] = &[
+    ("add-dir", "Add a working directory", "<path>"),
+    ("agents", "Manage agent configurations", ""),
+    ("btw", "Ask a side question without interrupting", "<question>"),
+    ("clear", "Start a new conversation", ""),
+    ("compact", "Summarise the conversation to free context", "[instructions]"),
+    ("config", "Open settings", ""),
+    ("context", "Show what fills the context", ""),
+    ("cost", "Show this session's cost", ""),
+    ("doctor", "Check the installation", ""),
+    ("effort", "Set the reasoning effort", "[low|medium|high|xhigh|max|auto]"),
+    ("export", "Export the conversation", "[file]"),
+    ("help", "Show help", ""),
+    ("hooks", "Manage hooks", ""),
+    ("init", "Write a CLAUDE.md for this project", ""),
+    ("login", "Sign in", ""),
+    ("logout", "Sign out", ""),
+    ("mcp", "Manage MCP servers", "[list|add|remove]"),
+    ("memory", "Edit memory files", ""),
+    ("model", "Choose the model", "[model]"),
+    ("permissions", "Manage tool permissions", ""),
+    ("plugin", "Manage plugins", ""),
+    ("release-notes", "What's new", ""),
+    ("resume", "Resume an earlier conversation", "[session]"),
+    ("review", "Review a pull request", "[PR]"),
+    ("rewind", "Go back to an earlier point", ""),
+    ("security-review", "Review the pending changes for security", ""),
+    ("status", "Show version, model and account", ""),
+    ("statusline", "Set up the status line", ""),
+    ("todos", "Show the to-do list", ""),
+    ("usage", "Show plan usage limits", ""),
+    ("vim", "Toggle vim editing", ""),
 ];
 
-fn front_matter(path: &Path) -> (String, String) {
+fn front_matter(path: &Path) -> (String, String, String) {
     let text = fs::read_to_string(path).unwrap_or_default();
     let head: String = text.chars().take(6000).collect();
     let mut name = String::new();
     let mut description = String::new();
+    let mut args = String::new();
     let mut lines = head.lines();
     if lines.next().map(|l| l.trim() == "---").unwrap_or(false) {
         for line in lines.by_ref() {
@@ -1579,6 +1580,8 @@ fn front_matter(path: &Path) -> (String, String) {
                     name = val.to_owned();
                 } else if key == "description" && !val.is_empty() {
                     description = val.to_owned();
+                } else if (key == "argument-hint" || key == "args") && !val.is_empty() {
+                    args = val.to_owned();
                 }
             }
         }
@@ -1593,7 +1596,7 @@ fn front_matter(path: &Path) -> (String, String) {
             description = line.trim_start_matches('#').trim().chars().take(140).collect();
         }
     }
-    (name, description)
+    (name, description, args)
 }
 
 fn walk_markdown(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
@@ -1624,9 +1627,15 @@ fn scan_claude_commands(root: &Path, source: &str, prefix: &str, out: &mut Vec<V
             if seen.contains(&full) {
                 continue;
             }
-            let (_, desc) = front_matter(&path);
+            let (_, desc, args) = front_matter(&path);
             seen.insert(full.clone());
-            out.push(json!({"name": full, "description": desc.chars().take(160).collect::<String>(), "source": source}));
+            out.push(json!({
+                "name": full,
+                "description": desc.chars().take(160).collect::<String>(),
+                "args": args.chars().take(120).collect::<String>(),
+                "source": source,
+                "kind": "command",
+            }));
         }
     }
     let skills = root.join("skills");
@@ -1637,7 +1646,7 @@ fn scan_claude_commands(root: &Path, source: &str, prefix: &str, out: &mut Vec<V
             for dir in dirs {
                 let md = dir.join("SKILL.md");
                 if md.is_file() {
-                    let (fm_name, desc) = front_matter(&md);
+                    let (fm_name, desc, args) = front_matter(&md);
                     let base = fm_name;
                     let name = if base.is_empty() {
                         dir.file_name().and_then(|n| n.to_str()).unwrap_or("skill").to_owned()
@@ -1649,7 +1658,13 @@ fn scan_claude_commands(root: &Path, source: &str, prefix: &str, out: &mut Vec<V
                         continue;
                     }
                     seen.insert(full.clone());
-                    out.push(json!({"name": full, "description": desc.chars().take(160).collect::<String>(), "source": source}));
+                    out.push(json!({
+                        "name": full,
+                        "description": desc.chars().take(160).collect::<String>(),
+                        "args": args.chars().take(120).collect::<String>(),
+                        "source": source,
+                        "kind": "skill",
+                    }));
                 }
             }
         }
@@ -1666,7 +1681,6 @@ pub fn chat_commands(kind: &str, cwd: &str) -> Value {
             scan_claude_commands(&Path::new(cwd).join(".claude"), "project", "", &mut out, &mut seen);
         }
         scan_claude_commands(&home_dir().join(".claude"), "personal", "", &mut out, &mut seen);
-        // Plugins enabled in ~/.claude/settings.json, installed in installed_plugins.json.
         let home = home_dir().join(".claude");
         if let Ok(settings_text) = fs::read_to_string(home.join("settings.json")) {
             if let Ok(settings) = serde_json::from_str::<Value>(&settings_text) {
@@ -1691,25 +1705,37 @@ pub fn chat_commands(kind: &str, cwd: &str) -> Value {
                 }
             }
         }
-        for (name, desc) in CLAUDE_BUILTINS {
+        for (name, desc, args) in CLAUDE_BUILTINS {
             if seen.contains(*name) {
                 continue;
             }
             seen.insert((*name).to_owned());
-            out.push(json!({"name": name, "description": desc, "source": "built-in"}));
+            out.push(json!({
+                "name": name,
+                "description": desc,
+                "args": args,
+                "source": "built-in",
+                "kind": "builtin",
+            }));
         }
     } else if kind.contains("codex") {
-        for (name, desc) in [
-            ("model", "Choose the model and effort"),
-            ("approvals", "Choose what needs approval"),
-            ("new", "Start a new conversation"),
-            ("compact", "Summarise the conversation"),
-            ("diff", "Show the current diff"),
-            ("status", "Show session status"),
-            ("review", "Review the current changes"),
-            ("init", "Create an AGENTS.md"),
+        for (name, desc, args) in [
+            ("model", "Choose the model and effort", "[model]"),
+            ("approvals", "Choose what needs approval", "[suggest|auto-edit|full-auto]"),
+            ("new", "Start a new conversation", ""),
+            ("compact", "Summarise the conversation", ""),
+            ("diff", "Show the current diff", ""),
+            ("status", "Show session status", ""),
+            ("review", "Review the current changes", ""),
+            ("init", "Create an AGENTS.md", ""),
         ] {
-            out.push(json!({"name": name, "description": desc, "source": "built-in"}));
+            out.push(json!({
+                "name": name,
+                "description": desc,
+                "args": args,
+                "source": "built-in",
+                "kind": "builtin",
+            }));
         }
     }
     json!({"ok": true, "commands": out})
@@ -1824,6 +1850,14 @@ mod tests {
             .collect();
         assert!(names.contains(&"model"));
         assert!(names.contains(&"compact"));
+        let model_cmd = cmds["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c.get("name").and_then(Value::as_str) == Some("model"))
+            .unwrap();
+        assert_eq!(model_cmd["args"], "[model]");
+        assert_eq!(model_cmd["kind"], "builtin");
         let files = project_files(".");
         assert_eq!(files["ok"], true);
         let list: Vec<&str> = files["files"]

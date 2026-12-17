@@ -249,6 +249,20 @@ fn relay_web_ui_and_connector_roundtrip() {
     assert_eq!(prompt["ok"], true, "prompt: {prompt}");
     assert_eq!(prompt["result"]["result"]["method"], "agent.prompt");
 
+    // Plain web command: slash command catalog for the remote agent.
+    send(
+        &client_writer,
+        &json!({ "t": "command", "hostId": "m4-vps", "requestId": "web-commands", "action": "commands", "agent": "mock-claude" }),
+    );
+    let commands = read_until(&mut client_reader, |v| {
+        v.get("t").and_then(Value::as_str) == Some("response")
+            && v.get("requestId").and_then(Value::as_str) == Some("web-commands")
+    });
+    assert_eq!(commands["ok"], true, "commands: {commands}");
+    let cmd_list = commands["result"]["commands"].as_array().expect("command list");
+    let model_cmd = cmd_list.iter().find(|c| c.get("name").and_then(Value::as_str) == Some("model")).expect("model command");
+    assert_eq!(model_cmd["args"], "[model]");
+
     // Signed + encrypted device command via the relay.
     let action = json!({"action": "snapshot"});
     let encrypted_action = encrypt_string(&content_key, key_id, &action.to_string()).unwrap();

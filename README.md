@@ -79,6 +79,10 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - Composer：`/` 斜杠命令菜单（内置 + `~/.claude/commands` + 项目命令 + skills/plugins）、
     `@` 项目文件菜单（`git ls-files` / walk 回退）、模型/effort/mode 标签与切换菜单、
     context 用量、cache 剩余时间、cwd/branch；远程 Relay 同样支持 `commands` / `files`
+  - Slash command 细节：命令参数提示（`[model]`、`[PR]`、`argument-hint`）、`↑/↓` 选择、
+    `Tab/Enter` 补全、`Esc` 关闭、无匹配/加载中状态、`/model` `/effort` 参数菜单与当前值勾选、
+    `@` 文件名优先/路径包含/模糊子序列排序；`/` 命令 Enter 后立即发送（不等 1.5s 撤回缓冲），
+    完整命令名 Tab 补空格，部分命令名 Enter 先补全再发送；`!` 仍走 shell 确认流
 - **多端 Relay 客户端（原生 App 端）**：
   - Machines 页面新增 `Remote Relay · Web & Mobile client` 卡片：填写 Relay URL / Access Key 即可连接，
     支持多 host 切换、自动重连、离线状态提示

@@ -236,7 +236,9 @@ export interface ChatControls {
 export interface ChatCommand {
   name: string;
   description: string;
+  args?: string;
   source: string;
+  kind?: "builtin" | "command" | "skill" | "plugin" | string;
 }
 
 export interface ScreenChoice {

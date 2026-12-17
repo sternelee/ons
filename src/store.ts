@@ -3,6 +3,16 @@
 import { signal, type Signal } from "nsh";
 import { One } from "ons-native";
 import {
+  argMatches,
+  clampComposerIndex,
+  commandMatches,
+  completeArg,
+  completeCommand,
+  completeMention,
+  composerMode,
+  fileMatches,
+} from "./composer";
+import {
   asStatus,
   cleanTail,
   defaultOptions,
@@ -157,6 +167,27 @@ const DEMO_CHAT: Record<string, ChatMessage[]> = {
   ],
 };
 
+const DEMO_COMMANDS: ChatCommand[] = [
+  { name: "model", description: "Choose the model", args: "[model]", source: "built-in", kind: "builtin" },
+  { name: "effort", description: "Set the reasoning effort", args: "[low|medium|high|xhigh|max|auto]", source: "built-in", kind: "builtin" },
+  { name: "compact", description: "Summarise the conversation to free context", args: "[instructions]", source: "built-in", kind: "builtin" },
+  { name: "clear", description: "Start a new conversation", args: "", source: "built-in", kind: "builtin" },
+  { name: "context", description: "Show what fills the context", args: "", source: "built-in", kind: "builtin" },
+  { name: "cost", description: "Show this session's cost", args: "", source: "built-in", kind: "builtin" },
+  { name: "status", description: "Show version, model and account", args: "", source: "built-in", kind: "builtin" },
+  { name: "review", description: "Review a pull request", args: "[PR]", source: "built-in", kind: "builtin" },
+  { name: "deploy", description: "Deploy the current checkout to staging", args: "[environment]", source: "project", kind: "command" },
+];
+
+const DEMO_FILES = [
+  "src/App.tsx",
+  "src/components/CheckoutButton.tsx",
+  "src/routes/checkout.ts",
+  "src/lib/stripe.ts",
+  "package.json",
+  "README.md",
+];
+
 const DEMO_RECAPS: Record<string, Recap> = {
   "demo-codex": {
     title: "List renderer performance",
@@ -249,6 +280,14 @@ export interface OneStore {
   chatControls: Signal<ChatControls | null>;
   chatCommands: Signal<ChatCommand[]>;
   chatFiles: Signal<string[]>;
+  chatCommandsLoading: Signal<boolean>;
+  chatFilesLoading: Signal<boolean>;
+  composerIndex: Signal<number>;
+  composerDismissed: Signal<boolean>;
+  setComposerInput: (value: string) => void;
+  setComposerIndex: (index: number) => void;
+  dismissComposer: () => void;
+  acceptComposer: () => boolean;
   sidebarOpen: Signal<boolean>;
   memoryText: Signal<string>;
   memoryPath: Signal<string>;
@@ -374,6 +413,10 @@ export function createStore(): OneStore {
   const chatControls = signal<ChatControls | null>(null);
   const chatCommands = signal<ChatCommand[]>([]);
   const chatFiles = signal<string[]>([]);
+  const chatCommandsLoading = signal(false);
+  const chatFilesLoading = signal(false);
+  const composerIndex = signal(0);
+  const composerDismissed = signal(false);
   const sidebarOpen = signal(true);
   const memoryText = signal("");
   const memoryPath = signal("");
@@ -687,9 +730,42 @@ export function createStore(): OneStore {
       context: 18400,
     });
     chatContext.set(18400);
-    chatControls.set(null);
-    chatCommands.set([]);
-    chatFiles.set([]);
+    chatControls.set({
+      model: {
+        send: "/model {}",
+        options: [
+          { value: "default", label: "Default (recommended)", description: "Best for everyday, complex tasks", more: false },
+          { value: "opus", label: "Opus 5.5", description: "Best for everyday, complex tasks", more: false },
+          { value: "sonnet", label: "Sonnet 4.5", description: "Efficient for routine tasks", more: false },
+          { value: "haiku", label: "Haiku 4.5", description: "Fastest for quick answers", more: false },
+        ],
+      },
+      effort: {
+        send: "/effort {}",
+        options: [
+          { value: "low", label: "Low" },
+          { value: "medium", label: "Medium" },
+          { value: "high", label: "High" },
+          { value: "xhigh", label: "Extra high" },
+          { value: "max", label: "Max" },
+        ],
+      },
+      mode: {
+        keys: ["shift+tab"],
+        options: [
+          { value: "manual", label: "Manual" },
+          { value: "acceptEdits", label: "Accept edits" },
+          { value: "plan", label: "Plan" },
+          { value: "auto", label: "Auto" },
+        ],
+      },
+    });
+    chatCommands.set(DEMO_COMMANDS);
+    chatFiles.set(DEMO_FILES);
+    chatCommandsLoading.set(false);
+    chatFilesLoading.set(false);
+    composerIndex.set(0);
+    composerDismissed.set(false);
   };
 
   const refreshDetail = (name: string, includeMessages: boolean) => {
@@ -933,7 +1009,56 @@ export function createStore(): OneStore {
     return { agent, archiveKey: agent ? inboxKey(agent) : undefined };
   };
 
+  const setComposerInput = (value: string) => {
+    draft.set(value);
+    composerIndex.set(0);
+    composerDismissed.set(false);
+  };
+
+  const setComposerIndex = (index: number) => {
+    composerIndex.set(index);
+  };
+
+  const dismissComposer = () => {
+    composerDismissed.set(true);
+    composerIndex.set(0);
+  };
+
+  const acceptComposer = (): boolean => {
+    if (composerDismissed()) return false;
+    const value = draft();
+    const mode = composerMode(value);
+    if (!mode) return false;
+    if (mode.kind === "commands") {
+      const list = commandMatches(chatCommands(), mode.query);
+      if (list.length === 0) return false;
+      const pick = list[clampComposerIndex(composerIndex(), list.length)];
+      if (value.trim() !== `/${pick.name}`) {
+        setComposerInput(completeCommand(pick.name));
+        return true;
+      }
+      return false;
+    }
+    if (mode.kind === "files") {
+      const list = fileMatches(chatFiles(), mode.query);
+      if (list.length === 0) return false;
+      const pick = list[clampComposerIndex(composerIndex(), list.length)];
+      setComposerInput(completeMention(value, pick));
+      return true;
+    }
+    if (mode.kind === "args") {
+      const list = argMatches(chatControls(), mode.command, mode.query);
+      if (list.length === 0) return false;
+      const pick = list[clampComposerIndex(composerIndex(), list.length)];
+      if (value.trim() === `/${mode.command} ${pick.value}`) return false;
+      setComposerInput(completeArg(mode.command, pick.value));
+      return true;
+    }
+    return false;
+  };
+
   const sendDraft = () => {
+    if (acceptComposer()) return;
     const text = draft();
     if (!text.trim()) return;
     const { agent, archiveKey } = currentTarget();
@@ -945,8 +1070,18 @@ export function createStore(): OneStore {
       shellConfirm.set({ agent, text, inboxKey: archiveKey });
       return;
     }
+    if (text.trim().startsWith("/")) {
+      const command = text.trim();
+      draft.set("");
+      composerIndex.set(0);
+      composerDismissed.set(false);
+      sendDirectPrompt(command, command);
+      return;
+    }
     queueSend(agent, "prompt", text, "reply", archiveKey);
     draft.set("");
+    composerIndex.set(0);
+    composerDismissed.set(false);
   };
 
   const confirmShellSend = () => {
@@ -955,6 +1090,8 @@ export function createStore(): OneStore {
     shellConfirm.set(null);
     queueSend(item.agent, "prompt", item.text, `shell ${item.text}`, item.inboxKey);
     draft.set("");
+    composerIndex.set(0);
+    composerDismissed.set(false);
   };
 
   const cancelShellSend = () => {
@@ -977,7 +1114,7 @@ export function createStore(): OneStore {
     showToast(res.ok ? `Focused ${agent.name} in herdr` : `Focus failed: ${res.error ?? "unknown error"}`);
   };
 
-  const sendChatControl = (command: string) => {
+  const sendDirectPrompt = (command: string, label: string) => {
     const cur = selected();
     if (!cur) return;
     const agent = agents().find((a) => a.name === cur);
@@ -990,7 +1127,7 @@ export function createStore(): OneStore {
       sendRelayCommand({ action: "prompt", agent: agent.name, text: command }, (msg) => {
         if (!msg.ok) showToast(`Could not send: ${msg.error ?? "unknown error"}`);
         else {
-          showToast(`Sent ${command}`);
+          showToast(`Sent ${label}`);
           setTimeout(() => {
             if (selected() === agent.name) refreshDetail(agent.name, false);
           }, 600);
@@ -1003,10 +1140,14 @@ export function createStore(): OneStore {
       showToast(`Could not send: ${res.error ?? "unknown error"}`);
       return;
     }
-    showToast(`Sent ${command}`);
+    showToast(`Sent ${label}`);
     setTimeout(() => {
       if (selected() === agent.name) refreshDetail(agent.name, false);
     }, 600);
+  };
+
+  const sendChatControl = (command: string) => {
+    sendDirectPrompt(command, command);
   };
 
   const cycleChatMode = (label: string) => {
@@ -1057,15 +1198,27 @@ export function createStore(): OneStore {
     const key = `${relayHostId() ?? "local"}|${agent.name}|${agent.kind}|${agent.cwd}`;
     if (chatExtrasKey === key) return;
     chatExtrasKey = key;
+    if (agent.name.startsWith("demo-")) {
+      chatCommands.set(DEMO_COMMANDS);
+      chatFiles.set(DEMO_FILES);
+      chatCommandsLoading.set(false);
+      chatFilesLoading.set(false);
+      return;
+    }
     chatCommands.set([]);
     chatFiles.set([]);
-    if (agent.name.startsWith("demo-")) return;
+    chatCommandsLoading.set(true);
+    chatFilesLoading.set(true);
     if (relayActive()) {
       sendRelayCommand({ action: "commands", agent: agent.name, kind: agent.kind, cwd: agent.cwd }, (msg) => {
-        if (chatExtrasKey === key && msg.ok) chatCommands.set(msg.result?.commands ?? []);
+        if (chatExtrasKey !== key) return;
+        chatCommandsLoading.set(false);
+        if (msg.ok) chatCommands.set(msg.result?.commands ?? []);
       });
       sendRelayCommand({ action: "files", agent: agent.name, cwd: agent.cwd }, (msg) => {
-        if (chatExtrasKey === key && msg.ok) chatFiles.set(msg.result?.files ?? []);
+        if (chatExtrasKey !== key) return;
+        chatFilesLoading.set(false);
+        if (msg.ok) chatFiles.set(msg.result?.files ?? []);
       });
       return;
     }
@@ -1073,12 +1226,18 @@ export function createStore(): OneStore {
       One.chatCommands(agent.kind, agent.cwd),
       { ok: false, commands: [] },
     );
-    if (chatExtrasKey === key) chatCommands.set(commands.commands ?? []);
+    if (chatExtrasKey === key) {
+      chatCommands.set(commands.commands ?? []);
+      chatCommandsLoading.set(false);
+    }
     const files = parseJson<{ ok: boolean; files?: string[] }>(
       One.projectFiles(agent.cwd),
       { ok: false, files: [] },
     );
-    if (chatExtrasKey === key) chatFiles.set(files.files ?? []);
+    if (chatExtrasKey === key) {
+      chatFiles.set(files.files ?? []);
+      chatFilesLoading.set(false);
+    }
   };
 
   const nextStep = (text: string) => {
@@ -1934,6 +2093,10 @@ export function createStore(): OneStore {
     chatControls,
     chatCommands,
     chatFiles,
+    chatCommandsLoading,
+    chatFilesLoading,
+    composerIndex,
+    composerDismissed,
     sidebarOpen,
     memoryText,
     memoryPath,
@@ -2023,5 +2186,9 @@ export function createStore(): OneStore {
     ensureChatExtras,
     sendChatControl,
     cycleChatMode,
+    setComposerInput,
+    setComposerIndex,
+    dismissComposer,
+    acceptComposer,
   };
 }

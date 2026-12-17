@@ -207,11 +207,64 @@ test("rich chat: CLI/Chat switch, tool steps and composer metadata", async () =>
   expect(chat).toContain("CLI");
   expect(chat).toContain("Chat");
   expect(chat).toContain("Opus 5.5");
-  expect(chat).toContain("high");
+  expect(chat).toContain("High");
   expect(chat).toContain("Manual");
   expect(chat).toContain("context 18k");
   await app.press("Terminal view");
   expect(app.texts().join("\n")).toContain("Allow npm install stripe?");
   await app.press("Chat view");
   expect(app.texts().join("\n")).toContain("I'll add the stripe dependency");
+});
+
+test("slash commands: menu, keyboard navigation, args and @ files", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+  await app.press("Agent demo-claude");
+
+  await app.type("id:composer-input", "/");
+  let snap = app.texts().join("\n");
+  expect(snap).toContain("Slash commands · 9");
+  expect(snap).toContain("/model");
+  expect(snap).toContain("[model]");
+  expect(snap).toContain("Choose the model");
+  expect(snap).toContain("↑↓ move");
+
+  await app.type("id:composer-input", "mo");
+  expect(app.texts().join("\n")).toContain("matches for “/mo”");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("/model ");
+  snap = app.texts().join("\n");
+  expect(snap).toContain("Model argument · /model");
+  expect(snap).toContain("Default (recommended)");
+  expect(snap).toContain("Sonnet 4.5");
+
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toContain("/model opus");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("");
+  expect(app.texts().join("\n")).toContain("Demo agents are not attached to a terminal");
+
+  await app.type("id:composer-input", "@src/A");
+  snap = app.texts().join("\n");
+  expect(snap).toContain("Files · matches for “@src/a”");
+  expect(snap).toContain("App.tsx");
+  expect(snap).toContain("src");
+  await app.keyboard.press("escape");
+  expect(app.texts().join("\n")).not.toContain("Files · matches");
+  await app.type("id:composer-input", "p");
+  expect(app.texts().join("\n")).toContain("Files · matches for “@src/ap”");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("@src/App.tsx ");
+
+  await app.clear("id:composer-input");
+  await app.type("id:composer-input", "/cle");
+  await app.keyboard.press("tab");
+  expect(app.value("id:composer-input")).toBe("/clear ");
+  expect(app.texts().join("\n")).not.toContain("Slash commands");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("");
 });

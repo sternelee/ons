@@ -210,7 +210,7 @@ function AgentBody(props: { store: OneStore }) {
           store={s}
           agent={a()}
           onPick={(text) => {
-            s.draft.set(text);
+            s.setComposerInput(text);
             const cur = a();
             if (cur) s.ensureChatExtras(cur);
           }}
@@ -243,11 +243,12 @@ function AgentBody(props: { store: OneStore }) {
             <Text style={{ fontSize: 16, color: C.soft, lineHeight: 20 }}>＋</Text>
           </View>
           <Input
+            testID="composer-input"
             value={s.draft()}
             onChange={(e) => {
-              s.draft.set(e.value);
+              s.setComposerInput(e.value);
               const cur = a();
-              if (cur && (/^\/(\S*)$/.test(e.value) || /(?:^|\s)@([^\s]*)$/.test(e.value))) s.ensureChatExtras(cur);
+              if (cur && (e.value.startsWith("/") || /(?:^|\s)@/.test(e.value))) s.ensureChatExtras(cur);
             }}
             onSubmit={() => s.sendDraft()}
             placeholder={isBlocked() ? "Type a custom reply…" : `Message ${a() ? threadTitle(a()!, s.recap()) : "agent"}…`}
