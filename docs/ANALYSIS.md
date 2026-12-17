@@ -1,0 +1,171 @@
+# One 产品与技术拆解（getone.one）+ Rust/NSH 复刻说明
+
+## 1. 定位：不是 Coding Agent，也不是 IDE
+
+One 是面向“并行运行多个 CLI Coding Agent”开发者的 **Agent UX & Control Plane**：
+它不替代 Claude Code / Codex / OpenCode，而是把所有终端里的 Agent 收敛成统一的
+**状态面 + 收件箱 + 跨端控制通道**。核心痛点是吞吐瓶颈不在模型，而在人：
+多个终端窗口之间切换、寻找“哪个 Agent 正卡在等待审批/回答”。
+
+### 三层解耦架构
+
+| 层级 | 职责 | One 的实现 |
+| --- | --- | --- |
+| 交互与调度层（One） | 状态聚合、键盘/语音收件箱、Visual Recap、跨端同步 | macOS 桌面端（Edge Toolbar / Notch 态）、iOS/iPadOS、手机浏览器 Remote、Linux Headless Connector |
+| 终端运行时层（Runtime） | 持久 PTY、Agent 状态机 `working/blocked/done/idle/unknown`、键入与读屏 | 默认绑定 Rust 单二进制 **herdr**（UDS JSON 协议）；兼容 Rex / Orca / CMUX，普通终端可一键迁移 |
+| 底层执行层（Agents） | 实际读写代码、跑测试 | 直接沿用用户的 Claude Code、Codex、OpenCode、Pi、Omp、Amp、Grok、Antigravity 与订阅，不魔改 |
+
+### 关键工程决策
+
+- **状态来自运行时**：`herdr` 通过官方 hook（`pane.report_agent`）与
+  agent detection manifest（终端底部缓冲区规则）严格区分 `blocked` 与 `idle`，
+  并把状态逐级汇总到 pane → tab → workspace。
+- **对话内容来自 Agent 本地会话文件**：不解析 ANSI 流，直接读取
+  `~/.claude/projects/**/*.jsonl`、`~/.codex/sessions/**/*.jsonl` 等；
+  回复则通过运行时把文本/按键写入目标 PTY。
+- **绝不自主循环**：一次路由只执行一次派发并返回 Receipt，然后停止。
+
+## 2. 六大功能模块与复刻映射
+
+### 2.1 Edge Toolbar 与 Notch 态
+- 产品：贴边浮窗，每个活跃 Agent 一个颜色圆点：蓝 `working`、琥珀 `blocked`、
+  绿 `done`、灰 `idle/unknown`；点击直接切换 Agent。
+- 复刻：`src/OneApp.tsx` 右侧 Edge Rail，读取 `One.snapshot()`，
+  颜色由 `STATUS_COLORS` 映射，点击 `selectAgent`。桌面窗口采用自定义隐藏标题栏。
+
+### 2.2 键盘优先 Inbox + Visual Recaps
+- 产品：权限审批、选择题、完成汇报统一队列；`1/2/3` 回复、`J/K` 切换、`E` 归档；
+  每次回复先进入 **1.5 秒缓冲**，`Esc` 撤回（Take it back）。
+- 产品：Recap 把冗长操作压缩为高密度卡片（如 `2,400 ms → 310 ms · ↓87%`），
+  附最多 2 个可点击 Next Steps；Claude Code / Codex 可自带 Recap，其它 Agent 后台摘要。
+- 复刻：
+  - `src/store.ts` 中的 `queue()` 过滤 `blocked/done`，按阻塞优先排序；
+  - `pending` 状态 + `setTimeout(1500)` 实现撤回缓冲，`Esc` 调用 `cancelPending()`；
+  - `parseOptions()` 从 `pane.read` 输出识别 `1. Yes / 2. Always / 3. No`；
+  - Rust `recap.rs` 在本地做 1,500 字符截断、Secrets Redaction、指标与 Next Steps 提取，
+    结果持久化到 `~/.config/nsh-one/state.json`；`InboxView` 渲染 ReCap 卡片与可点击 Next Steps。
+
+### 2.3 Chat 与 Terminal 双视图
+- 产品：Chat 读 Agent 本地持久化会话；Terminal 读 `herdr pane.read`；两视图都能回复。
+- 复刻：`AgentView.tsx` 顶部 Chat/Terminal 切换：
+  - Chat：Rust `One.session(kind, id, cwd, 120)` 解析 Claude Code / Codex / 通用 JSONL；
+  - Terminal：Rust `One.readPane(paneId, 180)` → `pane.read source=recent_unwrapped`；
+  - 底部 composer 统一走 `agent.prompt`（`!` 开头的 shell 命令强制二次确认弹窗）。
+
+### 2.4 常驻化 Bots
+- 产品：任意 Agent 点击 Make permanent 变为 Bot，独立名字/头像，固定在 Bots 分组可 Pin；
+  终端退出甚至远端 Linux 重启后仍保留并可重新唤醒。
+- 复刻：`state.bots` 持久化于 `~/.config/nsh-one/state.json`；Sidebar 的 Bots 分组
+  显示在线/睡眠状态，支持 Pin 切换与移除；在线 Bot 可继续接收回复。
+
+### 2.5 语音/文本 Router 与 Point at it
+- 产品：全局双击 `⌥⌥` 唤起，拖拽框选屏幕区域后语音/文本下达意图；
+  路由模型结合截图 + 各 Agent 近期状态与终端尾部，决定发给已有 Agent 或新建。
+- 复刻状态：键盘/文本路由与 `!` 危险命令确认已实现；全局热键、框选截图、本地 STT
+  与 BYOK 模型路由属于 M3/M2 后续接入点（NSH 目前未暴露全局热键/截图原语，
+  需 macOS 平台层 Rust 扩展）。
+
+### 2.6 Remote 与 Linux Connector
+- 产品：Mac 生成二维码配对 iPhone/iPad/手机浏览器；Linux Connector 主动向外连接 Relay，
+  无需开放入站端口，Mac 休眠/关机仍可操控 Linux 上 herdr 中的 Agent（最多 8 台）。
+- 复刻状态：本地单机控制面已完整；出站 Connector 与 Relay 协议属于 M4。
+
+## 3. 安全、加密与本地存储设计
+
+- **设备双密钥信任链**：每台设备（Mac/iPhone/浏览器/Linux）各生成一对命令签名密钥
+  和一对内容密钥封装密钥；Apple 设备私钥锁定 Secure Enclave，不可导出。
+  新设备必须由已信任 Mac 展示含公钥的 QR 或比对 16 位校验码并手动 Allow 签名批准，
+  Relay 无法伪造设备。
+- **E2EE 与密钥轮换**：每台运行 Agent 的机器维护独立 **AES-256-GCM Content Key**，
+  逐一加密分发给已批准设备；设备被移除后立即轮换。每条远程命令携带
+  设备签名 + 时间戳 + 唯一 Command ID，目标机三项校验通过才执行。
+- **高危命令二次确认**：`!` 开头的消息直接作为 shell 输入；移动端强制弹窗确认，
+  未确认目标机拒收。本复刻在桌面端也加入了确认弹窗 + 1.5 秒撤回缓冲。
+- **外发脱敏（Secrets Redaction）**：本地先替换 API Key、Token、私钥块、URL 密码、
+  `key=value` 凭据为 `••••••••`；Recap 远端上下文上限 1,500 字符。
+  实现见 `ext/ons-native/src/redact.rs`。
+- **文件传输**：≤ 5 MB 走 E2EE 消息体；> 5 MB 使用一次性密钥加密上传临时存储，
+  目标机拉取后立即销毁（最长保留 24 小时）。
+- **本地存储**：One 使用 `~/.config/one`（早期 `~/.config/agentpill`）；
+  本复刻使用 `~/.config/nsh-one/state.json`（原子写入：临时文件 + rename）。
+
+## 4. herdr Socket API 协议（实际对接）
+
+- 入口：Unix Domain Socket，默认 `~/.config/herdr/herdr.sock`；
+  支持环境变量 `HERDR_SOCKET` / `HERDR_CONFIG_PATH`（同目录 `herdr.sock`）。
+- 线协议：newline-delimited JSON。
+  - 请求：`{"id":"ons-1","method":"session.snapshot","params":{}}`
+  - 成功：`{"id":"ons-1","result":{...}}`
+  - 失败：`{"id":"ons-1","error":{"code":"invalid_request","message":"..."}}`
+  - 关键实测语义：**普通请求连接是一次性的**（服务端回复后关闭连接），
+    因此每个 RPC 使用独立连接；`events.subscribe` 使用长连接单独接收事件流。
+- 全量同步与断线恢复（Rust `herdr.rs`）：
+  1. 启动时 `session.snapshot` 建立权威缓存；
+  2. 后台线程建立独立连接发送 `events.subscribe`；
+  3. 订阅 `workspace.*`、`tab.*`、`pane.created/closed/updated/exited`、
+     `pane.agent_detected`、`layout.updated`，以及按当前每个 pane 的
+     `pane.agent_status_changed`（该类型必须带 `pane_id`）；
+  4. 任意事件到达即刷新 `session.snapshot` 缓存；出现 `events_lost` 时重连并重订阅；
+  5. UI 每 1.4s 读取缓存，保持低开销与最终一致。
+- 使用到的控制原语：
+  - `agent.list` / `agent.get` / `agent.explain`
+  - `agent.prompt {target,text}`：Agent 处于 `blocked` 时 herdr 返回 `agent_blocked`，防止错发；
+  - `agent.send_keys {target,keys:[...]}`：逻辑按键 `1/2/3/enter/esc`；
+  - `agent.start {name,kind,pane_id,args}`；
+  - `agent.focus {target}`；
+  - `pane.read {pane_id,source:"recent_unwrapped",lines}`：终端尾部，用于卡片预览与选项提取；
+  - `session.snapshot`：agents/tabs/workspaces/panes/layout 全量状态。
+
+## 5. Rust + NSH（Mixed 模式）实现
+
+```text
+App.tsx                     NSH Window 入口
+src/
+  OneApp.tsx                TitleBar / 布局 / Edge Rail / 1.5s 撤回 Toast / 全局快捷键
+  Sidebar.tsx               Inbox 入口、Bots 分组、Agents 列表、连接状态
+  InboxView.tsx             键盘优先队列卡片、审批选项、Visual Recap & Next Steps
+  AgentView.tsx             Chat/Terminal 双视图、Composer、shell 确认
+  SettingsPanel.tsx         运行时诊断、安全姿态、快捷键、Rust 原生接口清单
+  store.ts                  信号状态、轮询、撤回缓冲、Bots、归档、持久化
+  model.ts                  类型、状态色、选项解析、路径/Recap 辅助
+  components.tsx            基础 UI 组件
+ext/ons-native/
+  Cargo.toml
+  src/lib.rs                #[native_module("ons-native")] 导出 One 模块
+  src/herdr.rs              herdr UDS RPC + events.subscribe 后台 watcher
+  src/session.rs            Claude Code / Codex / 通用 JSONL 会话解析
+  src/redact.rs             本地 Secrets Redaction（密钥/Token/私钥/URL 密码/kv）
+  src/recap.rs              1500 字符截断 + 指标/Next Steps 启发式 Recap
+  src/store.rs              ~/.config/nsh-one/state.json 原子持久化
+```
+
+### 关键数据流
+1. UI 启动调用 `One.loadState()` / `One.info()` / `One.refresh()`；
+2. `One.snapshot()` 返回 watcher 缓存（`ok/connected/version/protocol/events/snapshot`）；
+3. Inbox 对队首 `blocked` Agent 调 `One.readPane()` 获取尾部并解析选项；
+4. 按键 `1/2/3` → `pending`（1.5s）→ 超时后 `One.sendKeys(name, ["1"])`；
+   Chat 回复 → `pending` → `One.sendPrompt(name, text)`；
+5. 回复成功后写入 `history/archived`，刷新 snapshot 与会话/终端数据；
+6. Done 卡片调用 `One.recap(agent,cwd,tail)`，输出脱敏 Recap 并缓存到 `state.recaps`。
+
+## 6. 里程碑完成情况
+
+| 里程碑 | 范围 | 本仓库状态 |
+| --- | --- | --- |
+| **M1 核心底座** | herdr 客户端（snapshot/subscribe/send_keys/prompt/pane.read）、本地会话解析、持久化、键盘 Inbox、双视图、Edge Toolbar | **已完成并测试**（含 mock 无关的真实 herdr 联调与本机 headless UI 测试） |
+| **M2 智能路由与 Recap** | 本地脱敏器、Recap 引擎、Next Steps、BYOK LLM 客户端与路由 | **进行中**：脱敏、1500 字符上限、Recap/Next Steps 启发式与持久化已完成（M1 基线已提交）；下一步接入 BYOK LLM、结构化 Recap 与意图路由 |
+| **M3 macOS 原生体验** | 全局双击 ⌥⌥、边缘置顶浮窗、框选截图 Point at it、本地 STT | **未开始**：需 macOS 平台层 Rust/ObjC 扩展与权限申请，当前用窗口内快捷键与 Edge Rail 演示 |
+| **M4 跨端与自托管 Remote** | 设备双密钥 + AES-256-GCM E2EE、Linux 出站 `ons-connector`、iOS 伴侣端 | **架构与安全规则已文档化**；尚未实现网络传输/配对协议与移动端打包 |
+
+## 7. 验证结果
+
+```sh
+nsh check   # Rust 声明生成 + TSX 类型检查通过
+nsh test    # Rust 10 个单测 + NSH headless UI 2 个流程 = 12 passed
+```
+
+已验证行为：herdr 实时连接与版本/协议读取、Inbox 队列与选项解析、
+`1` 触发 1.5s 撤回缓冲、`Esc` 取消发送、`J` 切换 Done 卡片、`E` 归档、
+Visual Recap/Next Steps 展示、`!` shell 二次确认、Settings 诊断面板、状态持久化。
+
+> 开发进度（2026）：M1 已完成并提交为基线；M2 进入实现阶段。

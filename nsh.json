@@ -1,0 +1,11 @@
+{
+  "name": "ons",
+  "id": "com.example.ons",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "ons-native": {
+      "path": "ext/ons-native"
+    }
+  }
+}

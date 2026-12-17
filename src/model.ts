@@ -1,0 +1,278 @@
+// Shared model types and pure helpers for One's inbox, recap and status UI.
+
+export type AgentStatus = "working" | "blocked" | "done" | "idle" | "unknown";
+
+export interface RawAgent {
+  name?: string | null;
+  agent?: string | null;
+  agent_status?: string | null;
+  pane_id?: string;
+  workspace_id?: string;
+  tab_id?: string;
+  cwd?: string | null;
+  foreground_cwd?: string | null;
+  terminal_title_stripped?: string | null;
+  focused?: boolean;
+  revision?: number;
+  state_change_seq?: number;
+  completion_seq?: number;
+  interactive_ready?: boolean;
+  agent_session?: {
+    agent?: string;
+    kind?: string;
+    source?: string;
+    value?: string;
+  } | null;
+}
+
+export interface Agent {
+  name: string;
+  kind: string;
+  status: AgentStatus;
+  paneId: string;
+  workspaceId: string;
+  tabId: string;
+  cwd: string;
+  title: string;
+  focused: boolean;
+  revision: number;
+  sessionKind: string;
+  sessionId: string;
+}
+
+export interface SnapshotEnvelope {
+  ok: boolean;
+  connected: boolean;
+  version?: string | null;
+  protocol?: number | null;
+  events?: number;
+  updatedAt?: number;
+  snapshot?: {
+    agents?: RawAgent[];
+    version?: string;
+    protocol?: number;
+    focused_pane_id?: string;
+  };
+  error?: string | null;
+}
+
+export interface Bot {
+  id: string;
+  name: string;
+  avatar: string;
+  kind: string;
+  cwd: string;
+  pinned: boolean;
+  createdAt: number;
+}
+
+export interface PersistedState {
+  version: number;
+  bots: Bot[];
+  archived: string[];
+  recaps: Record<string, Recap>;
+  history: HistoryEntry[];
+  settings: {
+    routerModel: string;
+    recapModel: string;
+    soundEnabled: boolean;
+  };
+}
+
+export interface HistoryEntry {
+  id: string;
+  agent: string;
+  kind: "keys" | "prompt" | "bot" | "archive";
+  value: string;
+  at: number;
+}
+
+export interface Recap {
+  title: string;
+  project?: string;
+  summary: string;
+  metrics: string[];
+  nextSteps: string[];
+  redacted: boolean;
+  truncated: boolean;
+  chars: number;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant" | "system";
+  text: string;
+  ts?: string | null;
+}
+
+export interface QuickOption {
+  key: string;
+  label: string;
+}
+
+export interface PendingSend {
+  id: number;
+  agent: string;
+  target: string;
+  kind: "keys" | "prompt";
+  value: string;
+  label: string;
+  inboxKey?: string;
+  deadline: number;
+}
+
+export interface AppInfo {
+  socket: string;
+  socketExists: boolean;
+  statePath: string;
+  configDir: string;
+  home: string;
+  platform: string;
+  arch: string;
+}
+
+export const STATUS_COLORS: Record<AgentStatus, string> = {
+  working: "#5B9DFF",
+  blocked: "#F5A524",
+  done: "#22C55E",
+  idle: "#6B7485",
+  unknown: "#4B5262",
+};
+
+export const STATUS_LABELS: Record<AgentStatus, string> = {
+  working: "Working",
+  blocked: "Needs you",
+  done: "Done",
+  idle: "Idle",
+  unknown: "Unknown",
+};
+
+export function asStatus(raw: string | null | undefined): AgentStatus {
+  if (raw === "working" || raw === "blocked" || raw === "done" || raw === "idle" || raw === "unknown") {
+    return raw;
+  }
+  return "unknown";
+}
+
+export function parseJson<T>(text: string, fallback: T): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function normalizeAgents(envelope: SnapshotEnvelope | null): Agent[] {
+  const raw = envelope?.snapshot?.agents ?? [];
+  const agents: Agent[] = [];
+  for (const item of raw) {
+    if (!item || !item.name) continue;
+    const kind = item.agent ?? item.agent_session?.agent ?? "terminal";
+    const session = item.agent_session;
+    agents.push({
+      name: item.name,
+      kind,
+      status: asStatus(item.agent_status),
+      paneId: item.pane_id ?? "",
+      workspaceId: item.workspace_id ?? "",
+      tabId: item.tab_id ?? "",
+      cwd: item.foreground_cwd ?? item.cwd ?? "",
+      title: item.terminal_title_stripped ?? item.name,
+      focused: item.focused === true,
+      revision: item.revision ?? item.state_change_seq ?? 0,
+      sessionKind: session?.agent ?? session?.source?.replace("herdr:", "") ?? kind,
+      sessionId: session?.value ?? "",
+    });
+  }
+  return agents;
+}
+
+export function projectName(cwd: string): string {
+  if (!cwd) return "no workspace";
+  const parts = cwd.replace(/\/+$/, "").split("/");
+  return parts[parts.length - 1] || cwd;
+}
+
+export function shortPath(cwd: string): string {
+  if (!cwd) return "";
+  const home = "/Users/";
+  if (cwd.startsWith(home)) {
+    const idx = cwd.indexOf("/", home.length);
+    if (idx > 0 && cwd.indexOf("/", idx + 1) > 0) {
+      return "~" + cwd.slice(cwd.indexOf("/", idx + 1));
+    }
+  }
+  return cwd;
+}
+
+export function inboxKey(agent: Agent): string {
+  return `${agent.name}:${agent.status}:${agent.revision}`;
+}
+
+export function isInboxStatus(status: AgentStatus): boolean {
+  return status === "blocked" || status === "done";
+}
+
+/** Extracts numbered approval options from a terminal tail. */
+export function parseOptions(text: string): QuickOption[] {
+  const options: QuickOption[] = [];
+  const seen = new Set<string>();
+  const lines = text.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine
+      .replace(/[─━│┃╭╮╰╯▔▁▏▕]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!line) continue;
+    // "❯ 1. Yes" / "1 Yes" / "1) Always" / "[1] No"
+    const match = line.match(/^[❯>•*]?\s*[\[(]?\s*([1-9])\s*[\])\.:\-]?\s+(.{1,60})$/);
+    if (!match) continue;
+    const key = match[1];
+    let label = match[2].replace(/\s+/g, " ").trim();
+    if (!label || label.length > 60) continue;
+    // Filter out plain numbers and status timers.
+    if (/^\d+[%.ms]?$/i.test(label)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({ key, label });
+    if (options.length >= 4) break;
+  }
+  if (options.length === 0) {
+    return [];
+  }
+  return options;
+}
+
+export function defaultOptions(): QuickOption[] {
+  return [
+    { key: "1", label: "Yes" },
+    { key: "2", label: "Always" },
+    { key: "3", label: "No" },
+  ];
+}
+
+export function cleanTail(text: string, lines = 8): string {
+  const rows = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+$/, ""))
+    .filter((line) => line.trim().length > 0 && !/^[─━═\-_]{8,}$/.test(line.trim()));
+  return rows.slice(Math.max(0, rows.length - lines)).join("\n");
+}
+
+export function initials(name: string): string {
+  const clean = name.replace(/[^a-zA-Z0-9]/g, " ").trim();
+  if (!clean) return "?";
+  const parts = clean.split(/\s+/);
+  if (parts.length > 1) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return clean.slice(0, 2).toUpperCase();
+}
+
+export function timeAgo(ts: number): string {
+  if (!ts) return "";
+  const diff = Math.max(0, Date.now() - ts);
+  const sec = Math.floor(diff / 1000);
+  if (sec < 5) return "now";
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  return `${Math.floor(min / 60)}h`;
+}
