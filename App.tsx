@@ -39,7 +39,7 @@ function Root() {
           transparent
           shadow={false}
           pointerEvents="auto"
-          defaultSize={{ width: 184, height: 42 }}
+          defaultSize={{ width: 232, height: 42 }}
           defaultPosition={{ x: 40, y: 12 }}
         >
           <EdgeBar store={store} />

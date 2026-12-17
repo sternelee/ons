@@ -1,10 +1,10 @@
 import { effect, Text, View } from "nsh";
 import { currentWindow, displays, Window } from "nsh/desktop";
-import { C, Dot } from "./components";
+import { C } from "./components";
 import { projectName, STATUS_COLORS, STATUS_LABELS } from "./model";
 import type { OneStore } from "./store";
 
-const EDGE_WIDTH = 184;
+const EDGE_WIDTH = 232;
 const EDGE_HEIGHT = 42;
 
 /// Always-on-top floating edge HUD: one coloured dot per active agent.
@@ -60,10 +60,9 @@ export function EdgeBar(props: { store: OneStore }) {
           alignItems: "center",
           gap: 6,
           borderRadius: 18,
-          backgroundColor: "#0D1016F2",
+          backgroundColor: "#0D1016F5",
           borderWidth: 1,
           borderColor: waiting() > 0 ? "#6B4D1B" : C.borderStrong,
-          boxShadow: [{ x: 0, y: 6, blur: 20, color: "#00000088" }],
         }}
       >
         <View
@@ -80,7 +79,7 @@ export function EdgeBar(props: { store: OneStore }) {
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Each of={agents().slice(0, 5)} key={(a) => a.name}>
+          <Each of={agents().slice(0, 4)} key={(a) => a.name}>
             {(agent) => (
               <View
                 role="button"
@@ -110,7 +109,18 @@ export function EdgeBar(props: { store: OneStore }) {
         </View>
 
         <View style={{ width: 1, height: 16, backgroundColor: C.border }} />
-        <Text style={{ fontSize: 10.5, fontWeight: "700", color: summary().color, flex: 1 }}>
+        <Text
+          style={{
+            fontSize: 10.5,
+            fontWeight: "700",
+            color: summary().color,
+            flex: 1,
+            minWidth: 52,
+            numberOfLines: 1,
+            lineHeight: 14,
+            letterSpacing: 0,
+          }}
+        >
           {summary().text}
         </Text>
         <View
@@ -122,7 +132,7 @@ export function EdgeBar(props: { store: OneStore }) {
             const main = Window.get("main");
             if (main) main.focus();
           }}
-          style={{ paddingHorizontal: 5, paddingVertical: 3, borderRadius: 6, backgroundColor: "#1E2738" }}
+          style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 7, backgroundColor: "#1E2738", flexShrink: 0 }}
         >
           <Text style={{ fontSize: 10, color: C.soft, fontWeight: "600" }}>Inbox</Text>
         </View>
