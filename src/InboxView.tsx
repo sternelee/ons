@@ -87,6 +87,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
   return (
     <If when={agent()}>
       <Card
+        selectable
         active={active()}
         onPress={() => {
           s.inboxIndex.set(props.index);
@@ -131,6 +132,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
               <Label style={{ color: C.amber }}>NEEDS YOU · WAITING FOR YOU</Label>
             </View>
             <View
+              selectable
               style={{
                 paddingHorizontal: 11,
                 paddingVertical: 9,
@@ -244,7 +246,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
             </If>
 
             <If when={recapBody() === null}>
-              <View style={{ backgroundColor: "#0B0D12", borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#1E2430" }}>
+              <View selectable style={{ backgroundColor: "#0B0D12", borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#1E2430" }}>
                 <Text style={{ fontSize: 11, lineHeight: 16, color: "#B9C2D3", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                   {preview() || "Agent finished. Open it to read the conversation."}
                 </Text>

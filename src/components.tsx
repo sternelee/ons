@@ -165,9 +165,10 @@ export function Divider() {
   return <View style={{ height: 1, backgroundColor: C.border, alignSelf: "stretch" }} />;
 }
 
-export function Card(props: { children?: JSX.Element; style?: object; onPress?: () => void; active?: boolean }) {
+export function Card(props: { children?: JSX.Element; style?: object; onPress?: () => void; active?: boolean; selectable?: boolean }) {
   return (
     <View
+      selectable={props.selectable}
       onPress={props.onPress}
       hoverStyle={props.onPress ? { backgroundColor: C.cardHover } : undefined}
       style={{

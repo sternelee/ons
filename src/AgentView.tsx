@@ -30,6 +30,7 @@ function MessageBubble(props: { message: ChatMessage }) {
         </If>
       </View>
       <View
+        selectable
         style={{
           maxWidth: "84%",
           paddingHorizontal: 12,
@@ -41,8 +42,7 @@ function MessageBubble(props: { message: ChatMessage }) {
         }}
       >
         <Text
-         
-          style={{ fontSize: 12.5, lineHeight: 19, color: user() ? "#D9E7FF" : C.text }}
+          style={{ fontSize: 12.5, lineHeight: 19, color: user() ? "#D9E7FF" : C.text, userSelect: "text", cursor: "text" }}
         >
           {m().text}
         </Text>
@@ -172,18 +172,21 @@ function AgentBody(props: { store: OneStore }) {
       </View>
 
       <If when={s.view() === "terminal"} else={<ChatPane store={s} />}>
-        <Scroll style={{ flex: 1, backgroundColor: "#0A0C10" }} contentStyle={{ padding: 16 }}>
-          <Text
-           
-            style={{
-              fontSize: 11.5,
-              lineHeight: 17.5,
-              color: "#D3DAE7",
-              fontFamily: C.mono,
-            }}
-          >
-            {s.terminal() || "No terminal output yet. herdr pane.read returns the recent-unwrapped tail."}
-          </Text>
+        <Scroll style={{ flex: 1, backgroundColor: "#0A0C10" }} contentStyle={{ padding: 0 }}>
+          <View selectable style={{ padding: 16 }}>
+            <Text
+              style={{
+                fontSize: 11.5,
+                lineHeight: 17.5,
+                color: "#D3DAE7",
+                fontFamily: C.mono,
+                userSelect: "text",
+                cursor: "text",
+              }}
+            >
+              {s.terminal() || "No terminal output yet. herdr pane.read returns the recent-unwrapped tail."}
+            </Text>
+          </View>
         </Scroll>
       </If>
 
@@ -282,7 +285,7 @@ function ChatPane(props: { store: OneStore }) {
   return (
     <Scroll style={{ flex: 1 }} contentStyle={{ padding: 18, gap: 12, paddingBottom: 24 }}>
       <If when={r() !== null}>
-        <Card style={{ backgroundColor: "#121823", borderColor: "#23324A", gap: 8 }}>
+        <Card selectable style={{ backgroundColor: "#121823", borderColor: "#23324A", gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Pill label="VISUAL RECAP" color="#A9CBFF" bg="#1E2E4A" />
             <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, flex: 1 }}>
