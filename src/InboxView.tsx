@@ -1,5 +1,5 @@
 import { Scroll, Text, View } from "nsh";
-import { Avatar, Btn, C, Card, KeyCap, Label, Pill } from "./components";
+import { Avatar, Btn, C, Card, KeyCap, Label, Pill, RecapIcon, SuggestionRow } from "./components";
 import {
   agentColor,
   cleanTail,
@@ -21,7 +21,7 @@ function OptionRow(props: { optionKey: string; label: string; recommended: boole
       role="button"
       accessibilityLabel={`Reply ${props.optionKey} ${props.label}`}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: props.recommended ? "#4A3512" : "#1E2430" }}
+      hoverStyle={{ backgroundColor: props.recommended ? "#4A3512" : "#343438" }}
       activeStyle={{ opacity: 0.75 }}
       style={{
         flexDirection: "row",
@@ -47,18 +47,6 @@ function OptionRow(props: { optionKey: string; label: string; recommended: boole
       <Text style={{ fontSize: 10, color: props.recommended ? C.amber : C.faint }}>send</Text>
     </View>
   );
-}
-
-function kindIcon(kind: string): { icon: string; color: string } {
-  switch (kind) {
-    case "done": return { icon: "✓", color: C.green };
-    case "question": return { icon: "?", color: C.amber };
-    case "action": return { icon: "→", color: C.accent };
-    case "warning": return { icon: "!", color: C.amber };
-    case "error": return { icon: "✗", color: C.red };
-    case "waiting": return { icon: "◷", color: C.muted };
-    default: return { icon: "•", color: C.accent };
-  }
 }
 
 function recapItems(recap: Recap | null): Array<{ kind: string; text: string }> {
@@ -104,7 +92,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <Text style={{ fontSize: 14.5, fontWeight: "800", color: C.text, letterSpacing: -0.2 }}>{title()}</Text>
-              <Pill label={projectName(agent().cwd)} color={C.soft} bg="#1D2330" />
+              <Pill label={projectName(agent().cwd)} color={C.soft} bg="#38383D" />
               <Pill label={agent().kind} />
             </View>
             <Text style={{ fontSize: 10.5, color: C.faint }}>
@@ -115,7 +103,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
             <Pill
               label={STATUS_LABELS[agent().status]}
               color={STATUS_COLORS[agent().status]}
-              bg={isBlocked() ? C.amberSoft : "#161B25"}
+              bg={isBlocked() ? C.amberSoft : "#2F2F33"}
             />
             <If when={!isBlocked() && recapBody()?.completionProbability != null}>
               <Text style={{ fontSize: 9.5, color: C.muted, fontFamily: C.mono }}>
@@ -137,7 +125,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
                 paddingHorizontal: 11,
                 paddingVertical: 9,
                 borderRadius: 9,
-                backgroundColor: "#1A1409",
+                backgroundColor: "#2A251C",
                 borderWidth: 1,
                 borderColor: "#5A4218",
               }}
@@ -173,10 +161,8 @@ function InboxCard(props: { store: OneStore; index: number }) {
                 <View style={{ gap: 6 }}>
                   <Each of={recapItems(recapBody())} key="index">
                     {(item) => (
-                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-                        <Text style={{ width: 14, fontSize: 12.5, fontWeight: "800", color: kindIcon(item().kind).color, lineHeight: 19 }}>
-                          {kindIcon(item().kind).icon}
-                        </Text>
+                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 9 }}>
+                        <RecapIcon kind={item().kind} />
                         <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 19, color: item().kind === "info" ? C.soft : C.text, userSelect: "text", cursor: "text" }}>
                           {item().text}
                         </Text>
@@ -199,7 +185,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
 
                 <If when={recapBody()?.completionProbability != null}>
                   <View style={{ gap: 4 }}>
-                    <View style={{ height: 4, borderRadius: 2, backgroundColor: "#1E2430", overflow: "hidden" }}>
+                    <View style={{ height: 4, borderRadius: 2, backgroundColor: "#343438", overflow: "hidden" }}>
                       <View
                         style={{
                           height: 4,
@@ -213,22 +199,24 @@ function InboxCard(props: { store: OneStore; index: number }) {
                 </If>
 
                 <If when={(recapBody()?.nextSteps?.length ?? 0) > 0}>
-                  <View style={{ gap: 6 }}>
-                    <Label>NEXT STEPS</Label>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                      <Each of={recapBody()?.nextSteps ?? []} key="index">
-                        {(step) => <Btn label={`→ ${step()}`} tone="accent" small onPress={() => s.nextStep(step())} />}
-                      </Each>
-                    </View>
+                  <View style={{ gap: 7 }}>
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: C.soft }}>Next steps</Text>
+                    <Each of={recapBody()?.nextSteps ?? []} key="index">
+                      {(step, idx) => (
+                        <View>
+                          <SuggestionRow badge={String(idx() + 1)} label={step()} onPress={() => s.nextStep(step())} />
+                        </View>
+                      )}
+                    </Each>
                   </View>
                 </If>
 
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                   <If when={s.aiBusy() === agent().name}>
-                    <Pill label="AI RECAP…" color="#A9CBFF" bg={C.accentSoft} />
+                    <Pill label="AI RECAP…" color="#ECECEF" bg={C.accentSoft} />
                   </If>
                   <If when={recapBody()?.usedLlm}>
-                    <Pill label={`AI · ${recapBody()?.provider}/${recapBody()?.model}`} color="#A9CBFF" bg={C.accentSoft} />
+                    <Pill label={`AI · ${recapBody()?.provider}/${recapBody()?.model}`} color="#ECECEF" bg={C.accentSoft} />
                   </If>
                   <If when={recapBody()?.fallback}>
                     <Pill label="LOCAL FALLBACK" color="#FFD48A" bg={C.amberSoft} />
@@ -246,7 +234,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
             </If>
 
             <If when={recapBody() === null}>
-              <View selectable style={{ backgroundColor: "#0B0D12", borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#1E2430" }}>
+              <View selectable style={{ backgroundColor: "#1D1D1F", borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#343438" }}>
                 <Text style={{ fontSize: 11, lineHeight: 16, color: "#B9C2D3", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                   {preview() || "Agent finished. Open it to read the conversation."}
                 </Text>
@@ -332,7 +320,7 @@ export function InboxView(props: { store: OneStore }) {
           <Text style={{ fontSize: 18, fontWeight: "800", color: C.text }}>All clear, for now.</Text>
           <Text style={{ fontSize: 13, fontWeight: "600", color: C.soft }}>Inbox zero, without lifting a finger.</Text>
           <Text style={{ fontSize: 12.5, color: C.muted, textAlign: "center", lineHeight: 19, maxWidth: 440 }}>
-            Agents that need you wait here. Finished turns show their recap and next steps here, and Done puts them
+            Agents that need you wait here. Finished turns show their recap and next steps here, and Finished puts them
             back on the right edge for now.
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>

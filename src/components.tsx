@@ -3,24 +3,24 @@ import { Text, View } from "nsh";
 import { STATUS_COLORS, type AgentStatus } from "./model";
 
 export const C = {
-  bg: "#0C0E13",
-  panel: "#11141B",
-  card: "#161A22",
-  cardHover: "#1B202A",
-  border: "#242A36",
-  borderStrong: "#343C4D",
-  text: "#E8ECF4",
-  soft: "#A7B0C0",
-  muted: "#7A8394",
-  faint: "#525B6B",
-  accent: "#5B9DFF",
-  accentSoft: "#1E2E4A",
-  amber: "#F5A524",
-  amberSoft: "#3A2A10",
-  green: "#22C55E",
-  greenSoft: "#123321",
-  red: "#EF4444",
-  redSoft: "#3A1717",
+  bg: "#1C1C1E",
+  panel: "#252527",
+  card: "#2B2B2E",
+  cardHover: "#343438",
+  border: "#3A3A3D",
+  borderStrong: "#505055",
+  text: "#F2F2F4",
+  soft: "#C7C7CC",
+  muted: "#9A9AA1",
+  faint: "#6F6F76",
+  accent: "#6EA8FF",
+  accentSoft: "#303035",
+  amber: "#E0A33E",
+  amberSoft: "#3A3224",
+  green: "#3BB273",
+  greenSoft: "#22382D",
+  red: "#DB5C5C",
+  redSoft: "#3D2727",
   mono: "ui-monospace, SFMono-Regular, Menlo, monospace",
 };
 
@@ -46,7 +46,7 @@ export function Pill(props: { label: string; color?: string; bg?: string; mono?:
         paddingHorizontal: 7,
         paddingVertical: 2,
         borderRadius: 5,
-        backgroundColor: props.bg ?? "#1E2430",
+        backgroundColor: props.bg ?? "#343438",
         flexShrink: 0,
       }}
     >
@@ -97,18 +97,18 @@ export function Btn(props: {
   disabled?: boolean;
 }) {
   const colors = () => {
-    if (props.primary) return { bg: C.accent, fg: "#FFFFFF", border: C.accent };
+    if (props.primary) return { bg: "#EDEDF0", fg: "#1B1B1D", border: "#EDEDF0" };
     switch (props.tone) {
       case "accent":
-        return { bg: C.accentSoft, fg: "#A9CBFF", border: "#2B4470" };
+        return { bg: "#34343A", fg: "#F2F2F4", border: "#4A4A50" };
       case "amber":
-        return { bg: C.amberSoft, fg: "#FFD48A", border: "#5A4218" };
+        return { bg: C.amberSoft, fg: "#F2D08A", border: "#5A4A2A" };
       case "danger":
         return { bg: C.redSoft, fg: "#FFB3B3", border: "#5A2424" };
       case "ghost":
         return { bg: "transparent", fg: C.soft, border: "transparent" };
       default:
-        return { bg: "#1C222D", fg: C.text, border: C.border };
+        return { bg: "#323236", fg: C.text, border: C.border };
     }
   };
   return (
@@ -150,11 +150,11 @@ export function Avatar(props: { label: string; color?: string; size?: number }) 
         borderRadius: 7,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: props.color ?? "#263044",
+        backgroundColor: props.color ?? "#3A3A40",
         flexShrink: 0,
       }}
     >
-      <Text style={{ fontSize: size() * 0.4, fontWeight: "700", color: "#DCE6FA" }}>
+      <Text style={{ fontSize: size() * 0.4, fontWeight: "700", color: "#ECECEF" }}>
         {props.label.slice(0, 2).toUpperCase()}
       </Text>
     </View>
@@ -191,5 +191,82 @@ export function Label(props: { children?: JSX.Element | string; style?: object }
     <Text style={{ fontSize: 11.5, fontWeight: "600", color: C.muted, letterSpacing: 0.4, ...props.style }}>
       {props.children}
     </Text>
+  );
+}
+
+export function RecapIcon(props: { kind: string }) {
+  const meta = () => {
+    switch (props.kind) {
+      case "done": return { icon: "✓", color: "#3BB273" };
+      case "question": return { icon: "?", color: "#C77DFF" };
+      case "action": return { icon: "→", color: "#6EA8FF" };
+      case "warning": return { icon: "!", color: "#E0A33E" };
+      case "error": return { icon: "✗", color: "#DB5C5C" };
+      case "waiting": return { icon: "◷", color: "#8A8A92" };
+      default: return { icon: "i", color: "#6EA8FF" };
+    }
+  };
+  return (
+    <View
+      style={{
+        width: 18,
+        height: 18,
+        borderRadius: 9,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: meta().color,
+        flexShrink: 0,
+        marginTop: 1,
+      }}
+    >
+      <Text style={{ fontSize: 10, fontWeight: "800", color: "#111113", lineHeight: 13 }}>{meta().icon}</Text>
+    </View>
+  );
+}
+
+export function SuggestionRow(props: {
+  badge: string;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View
+      role="button"
+      accessibilityLabel={props.label}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      hoverStyle={{ backgroundColor: "#3A3A3F", borderColor: "#55555B" }}
+      activeStyle={{ opacity: 0.75 }}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        minHeight: 42,
+        paddingHorizontal: 11,
+        paddingVertical: 8,
+        borderRadius: 11,
+        backgroundColor: "#323236",
+        borderWidth: 1,
+        borderColor: "#404045",
+        opacity: props.disabled ? 0.45 : 1,
+      }}
+    >
+      <View
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 6,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#46464C",
+          flexShrink: 0,
+        }}
+      >
+        <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#D6D6DA", fontFamily: C.mono }}>{props.badge}</Text>
+      </View>
+      <Text style={{ flex: 1, fontSize: 13, fontWeight: "600", color: C.text, numberOfLines: 1 }}>{props.label}</Text>
+      <Text style={{ fontSize: 14, color: C.muted }}>→</Text>
+    </View>
   );
 }

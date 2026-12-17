@@ -18,7 +18,7 @@ export function MachinesView(props: { store: OneStore }) {
         showMemory
       />
       <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20, gap: 14, paddingBottom: 96 }}>
-        <Card style={{ backgroundColor: "#121823", borderColor: "#23324A", gap: 8 }}>
+        <Card style={{ backgroundColor: "#2A2A2D", borderColor: "#3D3D42", gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: connected() ? C.green : C.amber }} />
             <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, flex: 1 }}>

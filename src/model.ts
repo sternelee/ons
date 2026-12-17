@@ -175,7 +175,7 @@ export const STATUS_COLORS: Record<AgentStatus, string> = {
 export const STATUS_LABELS: Record<AgentStatus, string> = {
   working: "Working",
   blocked: "Needs you",
-  done: "Done",
+  done: "Finished",
   idle: "Idle",
   unknown: "Unknown",
 };

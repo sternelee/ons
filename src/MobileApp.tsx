@@ -31,7 +31,7 @@ function Tab(props: { label: string; active?: boolean; count?: number; onPress: 
           {props.label}
         </Text>
         <If when={props.count !== undefined && (props.count ?? 0) > 0}>
-          <View style={{ minWidth: 16, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 8, backgroundColor: props.active ? C.accent : "#262D3B", alignItems: "center" }}>
+          <View style={{ minWidth: 16, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 8, backgroundColor: props.active ? C.accent : "#3A3A3E", alignItems: "center" }}>
             <Text style={{ fontSize: 9.5, fontWeight: "700", color: props.active ? "#FFFFFF" : C.soft }}>{props.count ?? 0}</Text>
           </View>
         </If>

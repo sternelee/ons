@@ -1,6 +1,6 @@
 import { Text, View, Scroll } from "nsh";
 import { Input } from "nsh/base";
-import { Avatar, Btn, C, Card, Dot, KeyCap, Label, Pill } from "./components";
+import { Avatar, Btn, C, Card, Dot, KeyCap, Label, Pill, RecapIcon, SuggestionRow } from "./components";
 import {
   cleanTail,
   threadTitle,
@@ -17,36 +17,37 @@ import type { OneStore } from "./store";
 function MessageBubble(props: { message: ChatMessage }) {
   const m = () => props.message;
   const user = () => m().role === "user";
+  const time = () => (m().ts ?? "").replace("T", " ").slice(11, 16);
   return (
-    <View style={{ alignItems: user() ? "flex-end" : "flex-start", gap: 4 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Text style={{ fontSize: 10, fontWeight: "700", color: user() ? C.accent : C.muted, letterSpacing: 0.4 }}>
-          {user() ? "YOU" : "AGENT"}
-        </Text>
-        <If when={!!m().ts}>
-          <Text style={{ fontSize: 9.5, color: C.faint }}>
-            {(m().ts ?? "").replace("T", " ").slice(0, 19)}
-          </Text>
-        </If>
-      </View>
+    <View style={{ gap: 4 }}>
       <View
         selectable
         style={{
-          maxWidth: "84%",
-          paddingHorizontal: 12,
-          paddingVertical: 9,
-          borderRadius: 11,
-          backgroundColor: user() ? "#1D2A41" : C.card,
+          alignSelf: "stretch",
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          borderRadius: 16,
+          backgroundColor: user() ? "#35353A" : "#2B2B2E",
           borderWidth: 1,
-          borderColor: user() ? "#2B426A" : C.border,
+          borderColor: user() ? "#48484D" : "#3A3A3D",
         }}
       >
         <Text
-          style={{ fontSize: 12.5, lineHeight: 19, color: user() ? "#D9E7FF" : C.text, userSelect: "text", cursor: "text" }}
+          style={{
+            fontSize: 13.5,
+            lineHeight: 21.5,
+            color: "#EDEDF0",
+            fontFamily: C.mono,
+            userSelect: "text",
+            cursor: "text",
+          }}
         >
           {m().text}
         </Text>
       </View>
+      <If when={!!m().ts}>
+        <Text style={{ fontSize: 10.5, color: C.faint }}>{time()}</Text>
+      </If>
     </View>
   );
 }
@@ -116,7 +117,7 @@ function AgentBody(props: { store: OneStore }) {
               <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, letterSpacing: -0.2, numberOfLines: 1, flexShrink: 1 }}>
                 {a() ? threadTitle(a()!, s.recap()) : ""}
               </Text>
-              <Pill label={a()?.name ?? ""} color={C.soft} bg="#1D2330" />
+              <Pill label={a()?.name ?? ""} color={C.soft} bg="#38383D" />
               <Pill label={a()?.kind ?? ""} />
               <If when={isBot()}>
                 <Pill label="BOT · permanent" color="#FFD48A" bg={C.amberSoft} />
@@ -129,24 +130,24 @@ function AgentBody(props: { store: OneStore }) {
           <Pill
             label={STATUS_LABELS[a()?.status ?? "unknown"]}
             color={STATUS_COLORS[a()?.status ?? "unknown"]}
-            bg="#161B25"
+            bg="#2F2F33"
           />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#0F1218", borderRadius: 8, padding: 2, borderWidth: 1, borderColor: C.border }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#232326", borderRadius: 8, padding: 2, borderWidth: 1, borderColor: C.border }}>
             <View
               role="button"
               accessibilityLabel="Chat view"
               onPress={() => s.setView("chat")}
-              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: s.view() === "chat" ? "#24314A" : "transparent" }}
+              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: s.view() === "chat" ? "#45454A" : "transparent" }}
             >
-              <Text style={{ fontSize: 11.5, fontWeight: "600", color: s.view() === "chat" ? "#BFD7FF" : C.muted }}>Chat</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: s.view() === "chat" ? "#ECECEF" : C.muted }}>Chat</Text>
             </View>
             <View
               role="button"
               accessibilityLabel="Terminal view"
               onPress={() => s.setView("terminal")}
-              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: s.view() === "terminal" ? "#24314A" : "transparent" }}
+              style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: s.view() === "terminal" ? "#45454A" : "transparent" }}
             >
-              <Text style={{ fontSize: 11.5, fontWeight: "600", color: s.view() === "terminal" ? "#BFD7FF" : C.muted }}>Terminal</Text>
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: s.view() === "terminal" ? "#ECECEF" : C.muted }}>Terminal</Text>
             </View>
           </View>
         </View>
@@ -176,13 +177,13 @@ function AgentBody(props: { store: OneStore }) {
       </View>
 
       <If when={s.view() === "terminal"} else={<ChatPane store={s} />}>
-        <Scroll style={{ flex: 1, backgroundColor: "#0A0C10" }} contentStyle={{ padding: 0 }}>
+        <Scroll style={{ flex: 1, backgroundColor: "#19191B" }} contentStyle={{ padding: 0 }}>
           <View selectable style={{ padding: 16 }}>
             <Text
               style={{
                 fontSize: 11.5,
                 lineHeight: 17.5,
-                color: "#D3DAE7",
+                color: "#E4E4E8",
                 fontFamily: C.mono,
                 userSelect: "text",
                 cursor: "text",
@@ -195,7 +196,7 @@ function AgentBody(props: { store: OneStore }) {
       </If>
 
       <If when={isBlocked()}>
-        <View style={{ paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#17130B", gap: 7 }}>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#29251E", gap: 7 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.amber }} />
             <Label style={{ color: C.amber }}>BLOCKED — QUICK REPLY</Label>
@@ -215,7 +216,7 @@ function AgentBody(props: { store: OneStore }) {
                     paddingHorizontal: 9,
                     paddingVertical: 6,
                     borderRadius: 8,
-                    backgroundColor: i() === 0 ? C.amberSoft : "#141821",
+                    backgroundColor: i() === 0 ? C.amberSoft : "#2E2E31",
                     borderWidth: 1,
                     borderColor: i() === 0 ? "#6B4D1B" : C.border,
                   }}
@@ -231,9 +232,9 @@ function AgentBody(props: { store: OneStore }) {
         </View>
       </If>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.panel, gap: 7 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: C.bg, gap: 7 }}>
         <If when={pendingForAgent() !== null}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: "#5A4218" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: "#5A4A2A" }}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.amber }} />
             <Text style={{ fontSize: 11.5, color: "#FFD48A", fontWeight: "600", flex: 1 }}>
               Sending {pendingForAgent()?.label} to {pendingForAgent()?.agent} in 1.5s
@@ -241,42 +242,97 @@ function AgentBody(props: { store: OneStore }) {
             <Btn label="Esc · Take it back" tone="amber" small onPress={s.cancelPending} />
           </View>
         </If>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            minHeight: 46,
+            paddingLeft: 8,
+            paddingRight: 8,
+            paddingVertical: 6,
+            borderRadius: 18,
+            backgroundColor: "#2A2A2D",
+            borderWidth: 1,
+            borderColor: C.border,
+          }}
+        >
+          <View
+            role="button"
+            accessibilityLabel="Open Router"
+            tooltip="New chat / Router · Point at it"
+            onPress={s.openRouter}
+            hoverStyle={{ backgroundColor: "#3A3A3F" }}
+            activeStyle={{ opacity: 0.7 }}
+            style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          >
+            <Text style={{ fontSize: 16, color: C.soft, lineHeight: 20 }}>＋</Text>
+          </View>
           <Input
             value={s.draft()}
             onChange={(e) => s.draft.set(e.value)}
             onSubmit={() => s.sendDraft()}
-            placeholder={isBlocked() ? "Or type a custom reply…" : "Reply to this agent…  Prefix ! to run a shell command"}
+            placeholder={isBlocked() ? "Type a custom reply…" : `Message ${a() ? threadTitle(a()!, s.recap()) : "agent"}…`}
             returnKeyType="send"
             submitBehavior="submit"
-            focusStyle={{ borderColor: "#35507C" }}
             style={{
               flex: 1,
               minWidth: 0,
-              height: 38,
-              paddingHorizontal: 11,
-              paddingVertical: 8,
-              borderRadius: 9,
-              backgroundColor: "#0D1015",
-              borderWidth: 1,
-              borderColor: C.border,
-              fontSize: 13,
+              height: 34,
+              paddingHorizontal: 4,
+              backgroundColor: "transparent",
+              borderWidth: 0,
+              fontSize: 13.5,
               color: C.text,
               placeholderColor: C.faint,
               caretColor: C.accent,
-              selectionColor: "rgba(91,157,255,0.3)",
+              selectionColor: "rgba(110,168,255,0.3)",
             }}
           />
-          <Btn label="Send" primary disabled={s.draft().trim().length === 0} onPress={s.sendDraft} />
+          <View
+            role="button"
+            accessibilityLabel="Talk to One"
+            tooltip="Voice · Point at it · Router (⌘D)"
+            onPress={s.openRouter}
+            hoverStyle={{ backgroundColor: "#3A3A3F" }}
+            activeStyle={{ opacity: 0.7 }}
+            style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          >
+            <Text style={{ fontSize: 12, color: C.soft }}>🎙</Text>
+          </View>
+          <View
+            role="button"
+            accessibilityLabel="Send"
+            disabled={s.draft().trim().length === 0}
+            onPress={s.sendDraft}
+            hoverStyle={{ opacity: 0.88 }}
+            activeStyle={{ opacity: 0.7 }}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              backgroundColor: s.draft().trim().length > 0 ? "#EDEDF0" : "#3A3A3E",
+            }}
+          >
+            <Text style={{ fontSize: 15, fontWeight: "800", color: s.draft().trim().length > 0 ? "#1B1B1D" : C.muted, lineHeight: 18 }}>↑</Text>
+          </View>
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <KeyCap label="Enter" />
-          <Text style={{ fontSize: 10.5, color: C.faint }}>send</Text>
-          <KeyCap label="Esc" />
-          <Text style={{ fontSize: 10.5, color: C.faint }}>undo (1.5s)</Text>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, flexWrap: "wrap" }}>
+          <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>▸ {projectName(a()?.cwd ?? "")}</Text>
+          <Text style={{ fontSize: 10, color: C.faint }}>|</Text>
+          <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{a()?.kind}</Text>
+          <Text style={{ fontSize: 10, color: C.faint }}>|</Text>
+          <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>
+            {(a()?.paneId ?? "").startsWith("hc:") ? `Herdr app · ${(a()?.paneId ?? "").slice(3)}` : `herdr · ${a()?.paneId || "—"}`}
+          </Text>
           <View style={{ flex: 1 }} />
-          <Text style={{ fontSize: 10.5, color: C.faint }}>
-            {s.view() === "chat" ? `Chat from ${s.chatSource() || "local session file"}` : "Terminal from herdr pane.read"}
+          <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>
+            {s.view() === "chat" ? "Chat reads local session" : "Terminal reads herdr/hc"}
           </Text>
         </View>
       </View>
@@ -287,66 +343,25 @@ function AgentBody(props: { store: OneStore }) {
 function ChatPane(props: { store: OneStore }) {
   const s = props.store;
   const r = () => s.recap();
+  const a = () => s.agents().find((x) => x.name === s.selected()) ?? s.allAgents().find((x) => x.name === s.selected()) ?? null;
+  const lastUserPrompt = () => {
+    const list = s.messages();
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i].role === "user" && list[i].text.trim()) {
+        const text = list[i].text.trim().replace(/\s+/g, " ");
+        return text.length > 42 ? text.slice(0, 40) + "…" : text;
+      }
+    }
+    return r()?.title ?? "Recap";
+  };
+  const items = () => {
+    if (!r()) return [];
+    if (r()!.items && r()!.items!.length > 0) return r()!.items!;
+    return [{ kind: "done", text: r()!.summary }];
+  };
+  const pct = () => (r()?.completionProbability != null ? `${Math.round((r()!.completionProbability ?? 0) * 100)}%` : "");
   return (
-    <Scroll style={{ flex: 1 }} contentStyle={{ padding: 18, gap: 12, paddingBottom: 24 }}>
-      <If when={r() !== null}>
-        <Card selectable style={{ backgroundColor: "#121823", borderColor: "#23324A", gap: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Pill label="VISUAL RECAP" color="#A9CBFF" bg="#1E2E4A" />
-            <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, flex: 1 }}>
-              {r()?.title ?? ""}
-            </Text>
-            <If when={s.aiBusy() === s.selected()}>
-              <Pill label="AI RECAP…" color="#A9CBFF" bg={C.accentSoft} />
-            </If>
-            <If when={r()?.usedLlm}>
-              <Pill label={`AI · ${r()?.provider}/${r()?.model}`} color="#A9CBFF" bg={C.accentSoft} />
-            </If>
-            <If when={r()?.fallback}>
-              <Pill label="LOCAL FALLBACK" color="#FFD48A" bg={C.amberSoft} />
-            </If>
-            <If when={r()?.redacted}>
-              <Pill label="REDACTED" color="#9BE7B7" bg={C.greenSoft} />
-            </If>
-          </View>
-          <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft, userSelect: "text", cursor: "text" }}>{r()?.summary ?? ""}</Text>
-          <If when={!!r()?.error}>
-            <Text style={{ fontSize: 10.5, color: "#FFD48A" }}>AI provider fallback: {r()?.error}</Text>
-          </If>
-          <If when={(r()?.metrics?.length ?? 0) > 0}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              <Each of={r()?.metrics ?? []} key="index">
-                {(m) => (
-                  <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: "#1B2A22", borderWidth: 1, borderColor: "#244434" }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#8CE5B0", fontFamily: C.mono }}>{m()}</Text>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
-          <If when={(r()?.nextSteps?.length ?? 0) > 0}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-              <Label>NEXT STEPS</Label>
-              <Each of={r()?.nextSteps ?? []} key="index">
-                {(step) => <Btn label={`→ ${step()}`} tone="accent" small onPress={() => s.nextStep(step())} />}
-              </Each>
-            </View>
-          </If>
-        </Card>
-      </If>
-
-      <If when={s.messages().length === 0 && !s.loadingChat()}>
-        <View style={{ alignItems: "center", padding: 28, gap: 8 }}>
-          <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.soft }}>No local conversation yet</Text>
-          <Text style={{ fontSize: 12, color: C.muted, textAlign: "center", lineHeight: 18, maxWidth: 440 }}>
-            One reads Claude Code and Codex session files directly instead of scraping terminal ANSI. The first turn
-            will appear here; the Terminal tab still shows the raw herdr pane.
-          </Text>
-        </View>
-      </If>
-      <If when={s.loadingChat()}>
-        <Text style={{ fontSize: 12, color: C.muted }}>Reading local session file…</Text>
-      </If>
+    <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20, gap: 14, paddingBottom: 28 }}>
       <Each of={s.messages()} key="index">
         {(m) => (
           <View>
@@ -354,6 +369,99 @@ function ChatPane(props: { store: OneStore }) {
           </View>
         )}
       </Each>
+
+      <If when={s.messages().length === 0 && !s.loadingChat() && r() === null}>
+        <View style={{ alignItems: "center", padding: 28, gap: 8 }}>
+          <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.soft }}>No local conversation yet</Text>
+          <Text style={{ fontSize: 12, color: C.muted, textAlign: "center", lineHeight: 18, maxWidth: 440 }}>
+            One reads Claude Code and Codex session files directly instead of scraping terminal ANSI. The first turn
+            will appear here; the Terminal tab still shows the raw herdr/hc pane.
+          </Text>
+        </View>
+      </If>
+      <If when={s.loadingChat()}>
+        <Text style={{ fontSize: 12, color: C.muted }}>Reading local session file…</Text>
+      </If>
+
+      <If when={r() !== null}>
+        <Card selectable style={{ backgroundColor: "#2A2A2D", borderColor: "#3D3D42", borderRadius: 16, padding: 14, gap: 11 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: "#3A3A3E", maxWidth: "72%" }}>
+              <Text style={{ fontSize: 11.5, fontWeight: "600", color: "#D6D6DA", numberOfLines: 1 }}>{lastUserPrompt()}</Text>
+            </View>
+            <View style={{ flex: 1 }} />
+            <If when={s.aiBusy() === s.selected()}>
+              <Pill label="AI RECAP…" color="#ECECEF" bg={C.accentSoft} />
+            </If>
+            <If when={r()?.usedLlm}>
+              <Pill label={`AI · ${r()?.provider}/${r()?.model}`} color="#ECECEF" bg={C.accentSoft} />
+            </If>
+            <If when={r()?.fallback}>
+              <Pill label="LOCAL FALLBACK" color="#FFD48A" bg={C.amberSoft} />
+            </If>
+            <If when={!!pct()}>
+              <Text style={{ fontSize: 11, color: C.muted, fontFamily: C.mono }}>{pct()}</Text>
+            </If>
+          </View>
+
+          <View style={{ gap: 7 }}>
+            <Each of={items()} key="index">
+              {(item) => (
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 9 }}>
+                  <RecapIcon kind={item().kind} />
+                  <Text style={{ flex: 1, fontSize: 13, lineHeight: 20, color: "#E4E4E8", userSelect: "text", cursor: "text" }}>
+                    {item().text}
+                  </Text>
+                </View>
+              )}
+            </Each>
+          </View>
+
+          <If when={!!r()?.error}>
+            <Text style={{ fontSize: 10.5, color: "#FFD48A" }}>AI provider fallback: {r()?.error}</Text>
+          </If>
+          <If when={(r()?.metrics?.length ?? 0) > 0}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              <Each of={r()?.metrics ?? []} key="index">
+                {(m) => (
+                  <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: "#27362D", borderWidth: 1, borderColor: "#355143" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#8CE5B0", fontFamily: C.mono }}>{m()}</Text>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
+
+          <View style={{ gap: 7 }}>
+            <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.soft }}>Next steps</Text>
+            <Each of={r()?.nextSteps ?? []} key="index">
+              {(step, i) => (
+                <View>
+                  <SuggestionRow badge={String(i() + 1)} label={step()} onPress={() => s.nextStep(step())} />
+                </View>
+              )}
+            </Each>
+            <SuggestionRow
+              badge="F"
+              label="Focus terminal"
+              onPress={() => {
+                const cur = a();
+                if (cur) s.focusAgent(cur);
+              }}
+            />
+            <SuggestionRow badge="Esc" label="Back to Inbox" onPress={s.backToInbox} />
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <If when={r()?.redacted}>
+              <Pill label="REDACTED" color="#9BE7B7" bg={C.greenSoft} />
+            </If>
+            <Text style={{ fontSize: 10.5, color: C.faint }}>
+              Recap from {s.chatSource() || "local session file"} · secrets redacted locally
+            </Text>
+          </View>
+        </Card>
+      </If>
     </Scroll>
   );
 }

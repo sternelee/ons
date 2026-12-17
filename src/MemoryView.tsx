@@ -18,7 +18,7 @@ export function MemoryView(props: { store: OneStore }) {
       />
       <View style={{ flex: 1, minHeight: 0, padding: 20, gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Pill label="MARKDOWN" color="#A9CBFF" bg={C.accentSoft} />
+          <Pill label="MARKDOWN" color="#ECECEF" bg={C.accentSoft} />
           <Text style={{ fontSize: 10.5, color: C.muted, flex: 1, fontFamily: C.mono }}>
             {s.memoryPath() || "~/.config/nsh-one/memory.md"}
           </Text>
@@ -43,13 +43,13 @@ export function MemoryView(props: { store: OneStore }) {
             s.memoryDirty.set(true);
           }}
           multiline
-          focusStyle={{ borderColor: "#35507C" }}
+          focusStyle={{ borderColor: "#6E6E76" }}
           style={{
             flex: 1,
             minHeight: 320,
             padding: 14,
             borderRadius: 11,
-            backgroundColor: "#0D1015",
+            backgroundColor: "#202023",
             borderWidth: 1,
             borderColor: C.border,
             fontSize: 12.5,

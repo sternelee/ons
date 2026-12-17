@@ -10,6 +10,7 @@ import { bindShortcuts } from "./shortcuts";
 import { Overlays } from "./Overlays";
 import { Sidebar } from "./Sidebar";
 import { createStore } from "./store";
+import { threadTitle } from "./model";
 
 export const store = createStore();
 
@@ -20,7 +21,12 @@ export function OneApp() {
   const screenLabel = () => {
     switch (s.screen()) {
       case "inbox": return "Inbox";
-      case "agent": return s.selected() ?? "Agent";
+      case "agent": {
+        const name = s.selected();
+        if (!name) return "Agent";
+        const a = s.agents().find((x) => x.name === name) ?? s.allAgents().find((x) => x.name === name);
+        return a ? threadTitle(a, s.recapFor(a)) : name;
+      }
       case "agents": return "Agents";
       case "machines": return "Machines";
       case "memory": return "One Memory";
@@ -42,7 +48,7 @@ export function OneApp() {
             paddingHorizontal: 12,
             borderBottomWidth: 1,
             borderBottomColor: C.border,
-            backgroundColor: "#0A0C10",
+            backgroundColor: C.bg,
           }}
         >
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: env()?.connected ? C.green : C.red }} />

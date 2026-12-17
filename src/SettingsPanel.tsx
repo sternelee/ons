@@ -68,7 +68,7 @@ function LlmSettings(props: { store: OneStore }) {
         <Pill
           label={cfg().configured ? `${cfg().provider} · ${cfg().model}` : "LOCAL HEURISTIC"}
           color={statusColor()}
-          bg="#161B25"
+          bg="#2F2F33"
         />
       </View>
       <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 }}>
@@ -86,12 +86,12 @@ function LlmSettings(props: { store: OneStore }) {
                   paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 8,
-                  backgroundColor: provider() === p().id ? "#24314A" : "#141821",
+                  backgroundColor: provider() === p().id ? "#45454A" : "#2E2E31",
                   borderWidth: 1,
                   borderColor: provider() === p().id ? C.accent : C.border,
                 }}
               >
-                <Text style={{ fontSize: 11.5, fontWeight: "600", color: provider() === p().id ? "#BFD7FF" : C.soft }}>
+                <Text style={{ fontSize: 11.5, fontWeight: "600", color: provider() === p().id ? "#ECECEF" : C.soft }}>
                   {p().name}
                 </Text>
               </View>
@@ -111,7 +111,7 @@ function LlmSettings(props: { store: OneStore }) {
               value={model()}
               onChange={(e) => model.set(e.value)}
               placeholder={selected().model}
-              focusStyle={{ borderColor: "#35507C" }}
+              focusStyle={{ borderColor: "#6E6E76" }}
               style={inputStyle()}
             />
           </View>
@@ -122,7 +122,7 @@ function LlmSettings(props: { store: OneStore }) {
               value={baseUrl()}
               onChange={(e) => baseUrl.set(e.value)}
               placeholder={provider() === "anthropic" ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/chat/completions"}
-              focusStyle={{ borderColor: "#35507C" }}
+              focusStyle={{ borderColor: "#6E6E76" }}
               style={inputStyle()}
             />
           </View>
@@ -136,7 +136,7 @@ function LlmSettings(props: { store: OneStore }) {
             onChange={(e) => apiKey.set(e.value)}
             masked
             placeholder={cfg().hasKey ? "•••••••• saved · leave empty to keep" : "paste API key (or set env var)"}
-            focusStyle={{ borderColor: "#35507C" }}
+            focusStyle={{ borderColor: "#6E6E76" }}
             style={inputStyle()}
           />
         </View>
@@ -177,7 +177,7 @@ function inputStyle(): object {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: "#0D1015",
+    backgroundColor: "#202023",
     borderWidth: 1,
     borderColor: C.border,
     fontSize: 12,
@@ -204,7 +204,7 @@ export function RemoteSettings(props: { store: OneStore }) {
         <Pill
           label={r().ok ? `AES-256-GCM · KEY V${host()?.keyVersion ?? 1}` : "REMOTE UNAVAILABLE"}
           color={r().ok ? "#9BE7B7" : "#FFD48A"}
-          bg="#161B25"
+          bg="#2F2F33"
         />
       </View>
       <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 }}>
@@ -250,7 +250,7 @@ export function RemoteSettings(props: { store: OneStore }) {
 
         <Each of={devices()} key={(d) => d.deviceId}>
           {(item) => (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", padding: 9, borderRadius: 8, backgroundColor: "#0F1218", borderWidth: 1, borderColor: C.border }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", padding: 9, borderRadius: 8, backgroundColor: "#232326", borderWidth: 1, borderColor: C.border }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.green }} />
               <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -288,7 +288,7 @@ export function RemoteSettings(props: { store: OneStore }) {
           </View>
         </If>
 
-        <View style={{ gap: 4, padding: 9, borderRadius: 8, backgroundColor: "#0B0D12", borderWidth: 1, borderColor: C.border }}>
+        <View style={{ gap: 4, padding: 9, borderRadius: 8, backgroundColor: "#1D1D1F", borderWidth: 1, borderColor: C.border }}>
           <Label>SELF-HOSTED RELAY + LINUX OUTBOUND CONNECTOR</Label>
           <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.muted, fontFamily: C.mono }}>
             ons-relay --listen 127.0.0.1:8787{"\n"}
@@ -318,7 +318,7 @@ function MacNativeSettings(props: { store: OneStore }) {
         <Pill
           label={p().hotkeyRunning ? "⌥⌥ LISTENING" : "⌥⌥ INACTIVE"}
           color={p().hotkeyRunning ? "#9BE7B7" : "#FFD48A"}
-          bg="#161B25"
+          bg="#2F2F33"
         />
       </View>
       <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 9 }}>
@@ -413,11 +413,11 @@ export function SettingsPanel(props: { store: OneStore }) {
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border }}>
           <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, flex: 1 }}>Settings</Text>
-          <Pill label="NSH MIXED · RUST + TSX" color="#A9CBFF" bg="#1E2E4A" />
+          <Pill label="NSH MIXED · RUST + TSX" color="#ECECEF" bg="#303035" />
           <Btn label="Close" small onPress={s.closeSettings} />
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: "#0F1218" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: "#232326" }}>
           <Each of={TABS} key={(t) => t.id}>
             {(item) => (
               <View
@@ -429,12 +429,12 @@ export function SettingsPanel(props: { store: OneStore }) {
                   paddingHorizontal: 11,
                   paddingVertical: 6,
                   borderRadius: 8,
-                  backgroundColor: tab() === item().id ? "#24314A" : "transparent",
+                  backgroundColor: tab() === item().id ? "#45454A" : "transparent",
                   borderWidth: 1,
-                  borderColor: tab() === item().id ? "#35507C" : "transparent",
+                  borderColor: tab() === item().id ? "#6E6E76" : "transparent",
                 }}
               >
-                <Text style={{ fontSize: 12, fontWeight: tab() === item().id ? "700" : "500", color: tab() === item().id ? "#BFD7FF" : C.muted }}>
+                <Text style={{ fontSize: 12, fontWeight: tab() === item().id ? "700" : "500", color: tab() === item().id ? "#ECECEF" : C.muted }}>
                   {item().label}
                 </Text>
               </View>
@@ -588,7 +588,7 @@ export function SettingsPanel(props: { store: OneStore }) {
           </If>
         </Scroll>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#0F1218", flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#232326", flexWrap: "wrap" }}>
           <Btn
             label={s.demo() ? "Exit sample inbox" : "Enable sample inbox"}
             tone="accent"

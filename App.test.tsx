@@ -163,3 +163,22 @@ test("alignment: Agents board, Machines and One Memory screens", async () => {
   await app.press("Machines >> nth=0");
   expect(app.texts().join("\n")).toContain("Connect a device");
 });
+
+test("One-style conversation view: message block, recap card and next steps", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+
+  await app.press("Agent demo-claude");
+  const chat = app.texts().join("\n");
+  expect(chat).toContain("I'll add the stripe dependency");
+  expect(chat).toContain("Next steps");
+  expect(chat).toContain("Focus terminal");
+  expect(chat).toContain("Back to Inbox");
+
+  await app.press("Terminal view");
+  expect(app.texts().join("\n")).toContain("Allow npm install stripe?");
+  await app.press("Chat view");
+});

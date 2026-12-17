@@ -72,7 +72,7 @@ export function RouterPanel(props: { store: OneStore }) {
           <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, flex: 1 }}>Router</Text>
           <Pill
             label={providerLabel()}
-            color={cfg().configured ? "#A9CBFF" : "#FFD48A"}
+            color={cfg().configured ? "#ECECEF" : "#FFD48A"}
             bg={cfg().configured ? C.accentSoft : C.amberSoft}
           />
           <Text style={{ fontSize: 10.5, color: C.faint }}>
@@ -117,13 +117,13 @@ export function RouterPanel(props: { store: OneStore }) {
             </View>
 
             <If when={s.pointPath() !== null}>
-              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, backgroundColor: "#0F1218", borderWidth: 1, borderColor: C.border }}>
+              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, backgroundColor: "#232326", borderWidth: 1, borderColor: C.border }}>
                 <Image
                   src={`file://${s.pointPath()}`}
                   style={{ width: 180, height: 104, borderRadius: 8, backgroundColor: "#080A0E" }}
                 />
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Pill label="POINT AT IT · SCREENSHOT ATTACHED" color="#A9CBFF" bg={C.accentSoft} />
+                  <Pill label="POINT AT IT · SCREENSHOT ATTACHED" color="#ECECEF" bg={C.accentSoft} />
                   <Text style={{ fontSize: 10.5, color: C.muted, fontFamily: C.mono }}>
                     {s.pointPath()}
                   </Text>
@@ -152,12 +152,12 @@ export function RouterPanel(props: { store: OneStore }) {
               placeholder="e.g. Review the Stripe checkout diff and run the tests"
               multiline
               submitBehavior="newline"
-              focusStyle={{ borderColor: "#35507C" }}
+              focusStyle={{ borderColor: "#6E6E76" }}
               style={{
                 height: 92,
                 padding: 11,
                 borderRadius: 10,
-                backgroundColor: "#0D1015",
+                backgroundColor: "#202023",
                 borderWidth: 1,
                 borderColor: C.border,
                 fontSize: 13.5,
@@ -200,7 +200,7 @@ export function RouterPanel(props: { store: OneStore }) {
           <If when={decision() !== null}>
             <View style={{ backgroundColor: C.card, borderRadius: 12, borderWidth: 1, borderColor: C.borderStrong, padding: 14, gap: 10 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <Pill label={decisionLabel()} color={decisionColor()} bg="#161B25" />
+                <Pill label={decisionLabel()} color={decisionColor()} bg="#2F2F33" />
                 <If when={decision()?.action !== "ignore"}>
                   <Text style={{ fontSize: 14, fontWeight: "700", color: C.text }}>
                     {decision()?.action === "send" ? decision()?.target : `${decision()?.suggestedKind || "claude"} agent`}
@@ -209,8 +209,8 @@ export function RouterPanel(props: { store: OneStore }) {
                 <View style={{ flex: 1 }} />
                 <Pill
                   label={decision()?.usedLlm ? `LLM · ${decision()?.provider}/${decision()?.model}` : decision()?.fallback ? "LOCAL FALLBACK" : "LOCAL RULES"}
-                  color={decision()?.usedLlm ? "#A9CBFF" : decision()?.fallback ? "#FFD48A" : C.soft}
-                  bg={decision()?.usedLlm ? C.accentSoft : decision()?.fallback ? C.amberSoft : "#1E2430"}
+                  color={decision()?.usedLlm ? "#ECECEF" : decision()?.fallback ? "#FFD48A" : C.soft}
+                  bg={decision()?.usedLlm ? C.accentSoft : decision()?.fallback ? C.amberSoft : "#343438"}
                 />
                 <Text style={{ fontSize: 11, color: C.muted, fontFamily: C.mono }}>
                   {Math.round((decision()?.confidence ?? 0) * 100)}%
@@ -225,8 +225,8 @@ export function RouterPanel(props: { store: OneStore }) {
               <If when={(decision()?.prompt ?? "").length > 0}>
                 <View style={{ gap: 3 }}>
                   <Label>PROMPT TO SEND</Label>
-                  <View selectable style={{ backgroundColor: "#0B0D12", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
-                    <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#DCE6FA", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
+                  <View selectable style={{ backgroundColor: "#1D1D1F", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
+                    <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#ECECEF", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                       {decision()?.prompt}
                     </Text>
                   </View>
@@ -252,7 +252,7 @@ export function RouterPanel(props: { store: OneStore }) {
             </View>
           </If>
 
-          <View style={{ backgroundColor: "#0F1218", borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 5 }}>
+          <View style={{ backgroundColor: "#232326", borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 5 }}>
             <Label>ROUTING CONTEXT</Label>
             <Text style={{ fontSize: 11.5, lineHeight: 18, color: C.muted }}>
               Each agent is sent with name, kind, status, cwd and a redacted terminal tail (max 7 lines).

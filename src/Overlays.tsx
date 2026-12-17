@@ -91,7 +91,7 @@ export function Overlays(props: { store: OneStore }) {
               A message starting with <Text style={{ fontFamily: C.mono, color: "#FFD48A" }}>!</Text> is typed directly
               into the target terminal and executed as a shell command. Confirm the exact text:
             </Text>
-            <View style={{ backgroundColor: "#0B0D12", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
+            <View style={{ backgroundColor: "#1D1D1F", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
               <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#FFE1AD", fontFamily: C.mono }}>
                 {s.shellConfirm()?.text ?? ""}
               </Text>

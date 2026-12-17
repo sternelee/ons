@@ -65,7 +65,7 @@ function AgentCard(props: { store: OneStore; agent: Agent }) {
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
           <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, numberOfLines: 1 }}>{title()}</Text>
-          <Pill label={a().name} color={C.soft} bg="#1D2330" />
+          <Pill label={a().name} color={C.soft} bg="#38383D" />
           <Pill label={a().kind} />
           <If when={isBot()}>
             <Pill label="BOT" color="#FFD48A" bg={C.amberSoft} />
@@ -144,13 +144,13 @@ export function AgentsView(props: { store: OneStore }) {
           value={query()}
           onChange={(e) => query.set(e.value)}
           placeholder="Find agents or folders"
-          focusStyle={{ borderColor: "#35507C" }}
+          focusStyle={{ borderColor: "#6E6E76" }}
           style={{
             flex: 1,
             height: 36,
             paddingHorizontal: 12,
             borderRadius: 9,
-            backgroundColor: "#0D1015",
+            backgroundColor: "#202023",
             borderWidth: 1,
             borderColor: C.border,
             fontSize: 12.5,

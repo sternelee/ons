@@ -241,3 +241,15 @@ iOS 伴侣端界面测试。
   One Memory、Router、Settings 与 Overlays。
 - **未完全对齐项**：One 的完整 AppKit 主题/浅色外观、Travel postcard 像素头像库、原生 onboarding 流程、账号/订阅与
   One Cloud、CMUX/Rex/Orca 专有适配、Voice Realtime 与 Electron/AppKit 级动效暂未逐像素复刻。
+
+
+### 与 One 对话详情截图对齐（第二批）
+- 配色由蓝色控制台转为 One 的中性石墨灰体系：主背景 `#1C1C1E`、侧栏 `#252527`、卡片 `#2B2B2E`、
+  边框 `#3A3A3D`、主按钮浅色反白；状态色只用于圆点/图标与语义提示。
+- 侧栏改为 One 的状态分组收件箱：`Needs you / Finished / Working / Quiet`，行内包含 Agent 图标、
+  状态角标、Recap 线程标题、摘要、项目名与状态；底部保留 `⚙ Settings · ⌘,`。
+- 对话详情页：全宽圆角消息块（等宽字体、可选中复制）、时间戳、Recap 卡（用户提问 Pill、圆形语义图标
+  `done/question/info/action/warning/error/waiting`、Next steps 全宽编号行、`Focus terminal` /
+  `Back to Inbox` 操作行）、圆角 Composer（`＋`、输入框、`🎙`、圆形发送箭头）及底部元数据行
+  `项目 | 类型 | Herdr app/herdr 来源`。
+- Inbox 完成卡同步改为圆形 Recap 图标与全宽 Next steps 行；`Done` 状态文案对齐为 `Finished`。
