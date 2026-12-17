@@ -125,7 +125,8 @@ src/
   Sidebar.tsx               Inbox 入口、Bots 分组、Agents 列表、连接状态
   InboxView.tsx             键盘优先队列卡片、审批选项、Visual Recap & Next Steps
   AgentView.tsx             Chat/Terminal 双视图、Composer、shell 确认
-  SettingsPanel.tsx         运行时诊断、安全姿态、快捷键、Rust 原生接口清单
+  SettingsPanel.tsx         运行时诊断、BYOK AI 设置、安全姿态、快捷键、Rust 原生接口清单
+  RouterPanel.tsx           文本 Router：意图输入、路由决策、一次派发 / 新 Agent
   store.ts                  信号状态、轮询、撤回缓冲、Bots、归档、持久化
   model.ts                  类型、状态色、选项解析、路径/Recap 辅助
   components.tsx            基础 UI 组件
@@ -146,14 +147,20 @@ ext/ons-native/
 4. 按键 `1/2/3` → `pending`（1.5s）→ 超时后 `One.sendKeys(name, ["1"])`；
    Chat 回复 → `pending` → `One.sendPrompt(name, text)`；
 5. 回复成功后写入 `history/archived`，刷新 snapshot 与会话/终端数据；
-6. Done 卡片调用 `One.recap(agent,cwd,tail)`，输出脱敏 Recap 并缓存到 `state.recaps`。
+6. Done 卡片调用 `One.recap(agent,cwd,tail)` 立即生成脱敏本地 Recap；若已配置 BYOK provider，
+   后台异步调用 `One.aiRecap()` 生成结构化 Recap（标题/摘要/指标/Next Steps）并回写 `state.recaps`，
+   失败时保留本地 fallback 并把原因显示在卡片上；
+7. Router 面板由 `⌘⇧R` 或按钮打开：`One.routeIntent(intent, context)` 将脱敏后的意图与每个
+   Agent 的状态/cwd/终端尾部（每台最多 600 字符）交给模型或本地规则，只返回一次
+   `send / new_agent / ignore` 决策；Dispatch 进入 1.5s 撤回缓冲后由 herdr 派发，
+   `new_agent` 通过 `One.freePane()` 找到空闲 pane 并 `One.startAgent()`。
 
 ## 6. 里程碑完成情况
 
 | 里程碑 | 范围 | 本仓库状态 |
 | --- | --- | --- |
 | **M1 核心底座** | herdr 客户端（snapshot/subscribe/send_keys/prompt/pane.read）、本地会话解析、持久化、键盘 Inbox、双视图、Edge Toolbar | **已完成并测试**（含 mock 无关的真实 herdr 联调与本机 headless UI 测试） |
-| **M2 智能路由与 Recap** | 本地脱敏器、Recap 引擎、Next Steps、BYOK LLM 客户端与路由 | **进行中**：脱敏、1500 字符上限、Recap/Next Steps 启发式与持久化已完成（M1 基线已提交）；下一步接入 BYOK LLM、结构化 Recap 与意图路由 |
+| **M2 智能路由与 Recap** | 本地脱敏器、Recap 引擎、Next Steps、BYOK LLM 客户端与路由 | **已完成**：支持 OpenAI / Anthropic / OpenRouter / 本地 `claude -p`；API Key 存 `~/.config/nsh-one/llm.json`（0600，不回传 UI）；结构化 AI Recap + 本地 fallback；Router 面板一次派发并带 receipt；密钥脱敏与上下文上限贯穿全部出站 Prompt |
 | **M3 macOS 原生体验** | 全局双击 ⌥⌥、边缘置顶浮窗、框选截图 Point at it、本地 STT | **未开始**：需 macOS 平台层 Rust/ObjC 扩展与权限申请，当前用窗口内快捷键与 Edge Rail 演示 |
 | **M4 跨端与自托管 Remote** | 设备双密钥 + AES-256-GCM E2EE、Linux 出站 `ons-connector`、iOS 伴侣端 | **架构与安全规则已文档化**；尚未实现网络传输/配对协议与移动端打包 |
 
@@ -161,11 +168,12 @@ ext/ons-native/
 
 ```sh
 nsh check   # Rust 声明生成 + TSX 类型检查通过
-nsh test    # Rust 10 个单测 + NSH headless UI 2 个流程 = 12 passed
+nsh test    # Rust 14 个单测 + NSH headless UI 3 个流程 = 17 passed
 ```
 
 已验证行为：herdr 实时连接与版本/协议读取、Inbox 队列与选项解析、
 `1` 触发 1.5s 撤回缓冲、`Esc` 取消发送、`J` 切换 Done 卡片、`E` 归档、
-Visual Recap/Next Steps 展示、`!` shell 二次确认、Settings 诊断面板、状态持久化。
+Visual Recap/Next Steps 展示、`!` shell 二次确认、Settings 诊断面板、状态持久化、
+BYOK 设置界面（不泄露 Key）、Router 意图路由（本地规则）与一次派发 / 撤销流程。
 
-> 开发进度（2026）：M1 已完成并提交为基线；M2 进入实现阶段。
+> 开发进度（2026）：M1 基线已提交；M2（BYOK LLM / AI Recap / Router）已完成并提交；下一步 M3。

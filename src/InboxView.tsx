@@ -137,10 +137,19 @@ function InboxCard(props: { store: OneStore; index: number }) {
           <View style={{ gap: 8 }}>
             <If when={recapBody() !== null}>
               <View style={{ gap: 8 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                   <Text style={{ fontSize: 14, fontWeight: "700", color: C.text, flex: 1 }}>
                     {recapBody()?.title ?? ""}
                   </Text>
+                  <If when={s.aiBusy() === agent().name}>
+                    <Pill label="AI RECAP…" color="#A9CBFF" bg={C.accentSoft} />
+                  </If>
+                  <If when={recapBody()?.usedLlm}>
+                    <Pill label={`AI · ${recapBody()?.provider}/${recapBody()?.model}`} color="#A9CBFF" bg={C.accentSoft} />
+                  </If>
+                  <If when={recapBody()?.fallback}>
+                    <Pill label="LOCAL FALLBACK" color="#FFD48A" bg={C.amberSoft} />
+                  </If>
                   <If when={recapBody()?.redacted}>
                     <Pill label="REDACTED" color="#9BE7B7" bg={C.greenSoft} />
                   </If>
@@ -148,6 +157,11 @@ function InboxCard(props: { store: OneStore; index: number }) {
                 <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft }}>
                   {recapBody()?.summary ?? ""}
                 </Text>
+                <If when={!!recapBody()?.error}>
+                  <Text style={{ fontSize: 10.5, color: "#FFD48A" }}>
+                    AI provider fallback: {recapBody()?.error}
+                  </Text>
+                </If>
                 <If when={(recapBody()?.metrics?.length ?? 0) > 0}>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                     <Each of={recapBody()?.metrics ?? []} key="index">
@@ -221,6 +235,7 @@ export function InboxView(props: { store: OneStore }) {
                 : `${waiting()} waiting for approval · ${done()} done · ${q().length} in queue`}
             </Text>
           </View>
+          <Btn label="Router" small tone="accent" onPress={s.openRouter} />
           <Btn label="Settings" small onPress={s.openSettings} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>

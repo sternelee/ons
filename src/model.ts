@@ -96,6 +96,38 @@ export interface Recap {
   redacted: boolean;
   truncated: boolean;
   chars: number;
+  provider?: string;
+  model?: string;
+  usedLlm?: boolean;
+  fallback?: boolean;
+  error?: string | null;
+  aiAttempted?: boolean;
+}
+
+export interface LlmConfig {
+  provider: string;
+  model: string;
+  baseUrl: string;
+  hasKey: boolean;
+  keySource?: string;
+  configured: boolean;
+  path?: string;
+  providers?: string[];
+}
+
+export interface RouteDecision {
+  ok: boolean;
+  action: "send" | "new_agent" | "ignore";
+  target: string;
+  prompt: string;
+  reason: string;
+  confidence: number;
+  suggestedKind?: string;
+  provider?: string;
+  model?: string;
+  usedLlm?: boolean;
+  fallback?: boolean;
+  error?: string | null;
 }
 
 export interface ChatMessage {

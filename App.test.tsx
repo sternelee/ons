@@ -44,3 +44,28 @@ test("archives an inbox card with E", async () => {
   await app.press("Clear history & recaps");
   await app.press("Close");
 });
+
+test("M2: shows BYOK provider settings and routes one request via the router", async () => {
+  const app = await open("./App.tsx");
+
+  await app.press("Settings");
+  expect(app.texts().join("\n")).toContain("AI PROVIDER · BYOK");
+  expect(app.texts().join("\n")).toContain("Save AI settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+
+  await app.press("Router");
+  expect(app.texts().join("\n")).toContain("ONE DISPATCH · NO AUTONOMOUS LOOP");
+  await app.type("id:router-input", "Review the latest diff");
+  await app.press("Route request");
+  await app.waitUntil(() => app.texts().join("\n").includes("SEND TO EXISTING AGENT"));
+  const screen = app.texts().join("\n");
+  expect(screen).toContain("demo-codex");
+  expect(screen).toContain("LOCAL RULES");
+
+  await app.press("Dispatch to demo-codex");
+  expect(app.texts().join("\n")).toContain("Sending routed request to demo-codex");
+  await app.keyboard.press("escape");
+  expect(app.texts().join("\n")).toContain("Taken back");
+});

@@ -4,6 +4,7 @@ import { signal, type Signal } from "nsh";
 import { One } from "ons-native";
 import {
   asStatus,
+  cleanTail,
   defaultOptions,
   inboxKey,
   isInboxStatus,
@@ -15,11 +16,13 @@ import {
   type Bot,
   type ChatMessage,
   type HistoryEntry,
+  type LlmConfig,
   type PendingSend,
   type PersistedState,
   type QuickOption,
   type RawAgent,
   type Recap,
+  type RouteDecision,
   type SnapshotEnvelope,
 } from "./model";
 
@@ -187,6 +190,13 @@ export interface OneStore {
   demo: Signal<boolean>;
   loadingChat: Signal<boolean>;
   chatSource: Signal<string>;
+  llmConfig: Signal<LlmConfig>;
+  aiBusy: Signal<string | null>;
+  routerOpen: Signal<boolean>;
+  routerDraft: Signal<string>;
+  routerResult: Signal<RouteDecision | null>;
+  routerBusy: Signal<boolean>;
+  routerError: Signal<string | null>;
   agents: () => Agent[];
   allAgents: () => Agent[];
   queue: () => Agent[];
@@ -220,6 +230,12 @@ export interface OneStore {
   closeSettings: () => void;
   clearHistory: () => void;
   saveState: () => void;
+  saveLlmConfig: (provider: string, model: string, apiKey: string, baseUrl: string) => void;
+  regenerateRecaps: () => void;
+  openRouter: () => void;
+  closeRouter: () => void;
+  runRoute: () => void;
+  dispatchRoute: () => void;
 }
 
 export function createStore(): OneStore {
@@ -251,6 +267,20 @@ export function createStore(): OneStore {
   const demo = signal(false);
   const loadingChat = signal(false);
   const chatSource = signal("");
+  const llmConfig = signal<LlmConfig>({
+    provider: "heuristic",
+    model: "local-rules",
+    baseUrl: "",
+    hasKey: false,
+    keySource: "none",
+    configured: false,
+  });
+  const aiBusy = signal<string | null>(null);
+  const routerOpen = signal(false);
+  const routerDraft = signal("");
+  const routerResult = signal<RouteDecision | null>(null);
+  const routerBusy = signal(false);
+  const routerError = signal<string | null>(null);
 
   let interval: number | undefined;
   let toastTimer: number | undefined;
@@ -379,6 +409,74 @@ export function createStore(): OneStore {
     }
   };
 
+  const llmReady = () => {
+    const cfg = llmConfig();
+    return cfg.configured && cfg.provider !== "heuristic";
+  };
+
+  const storeRecap = (name: string, value: Recap) => {
+    const prev = state();
+    state.set({ ...prev, recaps: { ...prev.recaps, [name]: value } });
+    persist();
+    const top = queue()[Math.min(inboxIndex(), Math.max(0, queue().length - 1))];
+    if ((screen() === "agent" && selected() === name) || (screen() === "inbox" && top?.name === name)) {
+      recap.set(value);
+    }
+  };
+
+  const runAiRecap = (agent: Agent, text: string) => {
+    if (agent.name.startsWith("demo-")) return;
+    if (aiBusy() === agent.name) return;
+    aiBusy.set(agent.name);
+    One.aiRecap(agent.kind, agent.cwd, text)
+      .then((raw) => {
+        const res = parseJson<{
+          ok: boolean;
+          usedLlm?: boolean;
+          fallback?: boolean;
+          provider?: string;
+          model?: string;
+          error?: string | null;
+          recap?: Recap;
+        }>(raw, { ok: false });
+        const existing = state().recaps[agent.name];
+        if (res.ok && res.recap) {
+          const merged: Recap = {
+            ...res.recap,
+            provider: res.provider ?? llmConfig().provider,
+            model: res.model ?? llmConfig().model,
+            usedLlm: res.usedLlm === true,
+            fallback: res.fallback === true,
+            error: res.error ?? null,
+            aiAttempted: true,
+          };
+          storeRecap(agent.name, merged);
+        } else if (existing) {
+          storeRecap(agent.name, {
+            ...existing,
+            usedLlm: false,
+            fallback: true,
+            error: res.error ?? "AI recap failed",
+            aiAttempted: true,
+          });
+        }
+        if (aiBusy() === agent.name) aiBusy.set(null);
+      })
+      .catch((error: unknown) => {
+        const existing = state().recaps[agent.name];
+        if (existing) {
+          storeRecap(agent.name, {
+            ...existing,
+            usedLlm: false,
+            fallback: true,
+            error: String(error),
+            aiAttempted: true,
+          });
+        }
+        if (aiBusy() === agent.name) aiBusy.set(null);
+      });
+  };
+
   const buildRecap = (agent: Agent, text: string) => {
     const result = parseJson<Recap>(
       One.recap(agent.kind, agent.cwd, text),
@@ -392,10 +490,21 @@ export function createStore(): OneStore {
         chars: 0,
       },
     );
+    const useAi = !agent.name.startsWith("demo-") && llmReady();
+    if (useAi) {
+      result.aiAttempted = true;
+      result.provider = llmConfig().provider;
+      result.model = llmConfig().model;
+      result.usedLlm = false;
+      result.fallback = false;
+    }
     recap.set(result);
     const next = { ...state(), recaps: { ...state().recaps, [agent.name]: result } };
     state.set(next);
     persist();
+    if (useAi && !result.usedLlm && !result.fallback) {
+      runAiRecap(agent, text);
+    }
   };
 
   const loadDemoDetail = (agent: Agent) => {
@@ -714,11 +823,168 @@ export function createStore(): OneStore {
 
   const saveState = () => persist();
 
+  const reloadLlmConfig = () => {
+    llmConfig.set(
+      parseJson<LlmConfig>(One.llmConfig(), {
+        provider: "heuristic",
+        model: "local-rules",
+        baseUrl: "",
+        hasKey: false,
+        keySource: "none",
+        configured: false,
+      }),
+    );
+  };
+
+  const saveLlmConfig = (provider: string, model: string, apiKey: string, baseUrl: string) => {
+    const res = parseJson<{ ok: boolean; config?: LlmConfig; error?: string }>(
+      One.setLlmConfig(provider, model, apiKey, baseUrl),
+      { ok: false, error: "bad response" },
+    );
+    if (!res.ok || !res.config) {
+      showToast(`Could not save AI settings: ${res.error ?? "unknown error"}`);
+      return;
+    }
+    llmConfig.set(res.config);
+    showToast(
+      res.config.configured
+        ? `AI provider saved: ${res.config.provider} · ${res.config.model}`
+        : "AI provider saved: local heuristic",
+    );
+  };
+
+  const regenerateRecaps = () => {
+    const prev = state();
+    state.set({ ...prev, recaps: {} });
+    persist();
+    lastInboxKey = "";
+    recap.set(null);
+    if (screen() === "inbox") refreshInboxTail();
+    else if (selected()) refreshDetail(selected()!, false);
+    showToast("Recaps cleared — rebuilding on next update");
+  };
+
+  const routerContext = (): string => {
+    const list = allAgents().slice(0, 8);
+    const agentsPayload: Array<{ name: string; kind: string; status: string; cwd: string; tail: string }> = [];
+    for (const agent of list) {
+      let text = "";
+      if (agent.name.startsWith("demo-")) {
+        text = DEMO_TAIL[agent.name] ?? "";
+      } else {
+        const read = parseJson<{ ok: boolean; text?: string }>(One.readPane(agent.paneId, 50), { ok: false });
+        text = read.ok ? read.text ?? "" : "";
+      }
+      agentsPayload.push({
+        name: agent.name,
+        kind: agent.kind,
+        status: agent.status,
+        cwd: agent.cwd,
+        tail: cleanTail(text, 7).slice(0, 900),
+      });
+    }
+    return JSON.stringify({ agents: agentsPayload });
+  };
+
+  const openRouter = () => {
+    routerError.set(null);
+    routerResult.set(null);
+    routerOpen.set(true);
+  };
+
+  const closeRouter = () => {
+    routerOpen.set(false);
+  };
+
+  const runRoute = () => {
+    const text = routerDraft().trim();
+    if (!text) {
+      routerError.set("Describe what you want to do first.");
+      return;
+    }
+    if (routerBusy()) return;
+    routerBusy.set(true);
+    routerError.set(null);
+    routerResult.set(null);
+    const context = routerContext();
+    One.routeIntent(text, context)
+      .then((raw) => {
+        const res = parseJson<RouteDecision>(raw, {
+          ok: false,
+          action: "ignore",
+          target: "",
+          prompt: "",
+          reason: "",
+          confidence: 0,
+        });
+        if (!res.ok || !res.action) {
+          routerError.set("Router failed to return a decision");
+          routerBusy.set(false);
+          return;
+        }
+        routerResult.set(res);
+        routerBusy.set(false);
+      })
+      .catch((error: unknown) => {
+        routerError.set(String(error));
+        routerBusy.set(false);
+      });
+  };
+
+  const dispatchRoute = () => {
+    const decision = routerResult();
+    if (!decision) return;
+    const prompt = (decision.prompt || routerDraft()).trim();
+    if (decision.action === "ignore") {
+      closeRouter();
+      showToast(`Ignored: ${decision.reason || "not actionable"}`);
+      return;
+    }
+    if (decision.action === "send") {
+      const agent = agents().find((a) => a.name === decision.target);
+      if (!agent) {
+        routerError.set(`Target agent "${decision.target}" is no longer available`);
+        return;
+      }
+      closeRouter();
+      const archiveKey = screen() === "inbox" ? inboxKey(agent) : undefined;
+      queueSend(agent, "prompt", prompt, "routed request", archiveKey);
+      return;
+    }
+    if (decision.action === "new_agent") {
+      const free = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.freePane(), { ok: false });
+      if (!free.ok || !free.paneId) {
+        routerError.set(free.error ?? "No free herdr pane is available");
+        return;
+      }
+      const kind = decision.suggestedKind || "claude";
+      const name = `one-${Date.now().toString(36).slice(-4)}`;
+      const started = parseJson<{ ok: boolean; error?: string }>(
+        One.startAgent(name, kind, free.paneId, "[]"),
+        { ok: false },
+      );
+      if (!started.ok) {
+        routerError.set(started.error ?? "Could not start agent");
+        return;
+      }
+      closeRouter();
+      refresh(true);
+      const agent = agents().find((a) => a.name === name);
+      showToast(`Started ${name} (${kind})`);
+      if (agent && prompt) {
+        queueSend(agent, "prompt", prompt, "routed request", screen() === "inbox" ? inboxKey(agent) : undefined);
+      } else {
+        draft.set(prompt);
+      }
+    }
+  };
+
   const start = () => {
     if (started) return;
     started = true;
     const loaded = parseJson<unknown>(One.loadState(), defaultState());
     state.set(normalizeState(loaded));
+    reloadLlmConfig();
     info.set(
       parseJson<AppInfo>(One.info(), {
         socket: "",
@@ -762,6 +1028,13 @@ export function createStore(): OneStore {
     demo,
     loadingChat,
     chatSource,
+    llmConfig,
+    aiBusy,
+    routerOpen,
+    routerDraft,
+    routerResult,
+    routerBusy,
+    routerError,
     agents,
     allAgents,
     queue,
@@ -795,5 +1068,11 @@ export function createStore(): OneStore {
     closeSettings,
     clearHistory,
     saveState,
+    saveLlmConfig,
+    regenerateRecaps,
+    openRouter,
+    closeRouter,
+    runRoute,
+    dispatchRoute,
   };
 }

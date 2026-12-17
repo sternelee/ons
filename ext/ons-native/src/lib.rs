@@ -2,6 +2,7 @@
 //! agent session files, redacted Recaps and durable state.
 
 mod herdr;
+mod llm;
 mod recap;
 mod redact;
 mod session;
@@ -165,9 +166,72 @@ impl One {
         recap::build(&agent, &cwd, &tail).to_string()
     }
 
-    /// Redacts secrets locally (`••••••••`).
+    /// Redacts secrets locally.
     pub fn redact(text: String) -> String {
         redact::redact(&text)
+    }
+
+    /// Returns the sanitized BYOK LLM configuration (never the API key):
+    /// `{ provider, model, baseUrl, hasKey, keySource, configured, path }`.
+    pub fn llm_config() -> String {
+        llm::config_json()
+    }
+
+    /// Saves BYOK settings. `api_key` empty keeps an existing key, `-` clears it.
+    pub fn set_llm_config(provider: String, model: String, api_key: String, base_url: String) -> String {
+        match llm::set_config(provider, model, api_key, base_url) {
+            Ok(config) => json!({ "ok": true, "config": serde_json::from_str::<Value>(&config).unwrap_or(Value::Null) }).to_string(),
+            Err(error) => error_json(error),
+        }
+    }
+
+    /// Runs the configured LLM provider (OpenAI / Anthropic / OpenRouter /
+    /// local `claude` CLI) for a structured Visual Recap, falling back to the
+    /// local heuristic on failure. Runs off the UI thread.
+    pub async fn ai_recap(agent: String, cwd: String, tail: String) -> String {
+        match blocking(move || llm::ai_recap_json(&agent, &cwd, &tail)).await {
+            Ok(value) => value,
+            Err(error) => error_json(format!("recap task failed: {error}")),
+        }
+    }
+
+    /// Routes one text request to one agent (or suggests a new agent) using
+    /// the configured LLM, with deterministic local-rules fallback.
+    pub async fn route_intent(intent: String, context_json: String) -> String {
+        match blocking(move || llm::route_intent_json(&intent, &context_json)).await {
+            Ok(value) => value,
+            Err(error) => error_json(format!("router task failed: {error}")),
+        }
+    }
+
+    /// Returns the first free herdr pane (a pane with no agent attached), used
+    /// when dispatching a `new_agent` route decision.
+    pub fn free_pane() -> String {
+        match herdr::snapshot() {
+            Ok(snapshot) => {
+                let pane = snapshot
+                    .get("panes")
+                    .and_then(Value::as_array)
+                    .and_then(|panes| {
+                        panes.iter().find(|pane| {
+                            pane.get("agent")
+                                .map(|a| a.is_null())
+                                .unwrap_or(true)
+                        })
+                    });
+                match pane {
+                    Some(pane) => json!({
+                        "ok": true,
+                        "paneId": pane.get("pane_id").cloned().unwrap_or(Value::Null),
+                        "cwd": pane.get("cwd").cloned().unwrap_or(Value::Null),
+                        "workspaceId": pane.get("workspace_id").cloned().unwrap_or(Value::Null),
+                    })
+                    .to_string(),
+                    None => json!({ "ok": false, "error": "no free herdr pane is available" }).to_string(),
+                }
+            }
+            Err(error) => error_json(error),
+        }
     }
 
     /// Loads persisted Bots, archive, Recaps and history.

@@ -1,4 +1,5 @@
-import { Text, View, Scroll } from "nsh";
+import { signal, Text, View, Scroll } from "nsh";
+import { Input } from "nsh/base";
 import { Btn, C, Divider, KeyCap, Label, Pill } from "./components";
 import type { OneStore } from "./store";
 
@@ -31,6 +32,157 @@ function Shortcut(props: { keys: string[]; label: string }) {
       <Text style={{ fontSize: 11.5, color: C.soft, marginLeft: 4 }}>{props.label}</Text>
     </View>
   );
+}
+
+const LLM_PROVIDERS: Array<{ id: string; name: string; desc: string; model: string }> = [
+  { id: "heuristic", name: "Local heuristic", desc: "No network. Deterministic local recap and routing rules.", model: "local-rules" },
+  { id: "openai", name: "OpenAI", desc: "Chat Completions API with JSON mode.", model: "gpt-4o-mini" },
+  { id: "anthropic", name: "Anthropic", desc: "Messages API.", model: "claude-3-5-haiku-latest" },
+  { id: "openrouter", name: "OpenRouter", desc: "OpenAI-compatible endpoint.", model: "openai/gpt-4o-mini" },
+  { id: "claude-cli", name: "Claude CLI", desc: "Local `claude -p`, uses your existing subscription.", model: "claude-cli" },
+];
+
+function LlmSettings(props: { store: OneStore }) {
+  const s = props.store;
+  const cfg = () => s.llmConfig();
+  const initial = cfg();
+  const provider = signal(initial.provider);
+  const model = signal(initial.model);
+  const baseUrl = signal(initial.baseUrl);
+  const apiKey = signal("");
+  const selected = () => LLM_PROVIDERS.find((p) => p.id === provider()) ?? LLM_PROVIDERS[0];
+  const statusColor = () => (cfg().configured ? "#9BE7B7" : cfg().provider === "heuristic" ? C.soft : "#FFD48A");
+  const statusText = () => {
+    const c = cfg();
+    if (c.provider === "heuristic") return "local heuristic active — no request leaves this machine";
+    if (!c.configured) return "not ready — add an API key or set a compatible base URL";
+    if (c.provider === "claude-cli") return "ready — local Claude CLI will be invoked";
+    return c.hasKey ? `ready — key loaded from ${c.keySource === "env" ? "environment" : "llm.json"}` : "ready — custom endpoint without key";
+  };
+
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Label>AI PROVIDER · BYOK</Label>
+        <View style={{ flex: 1 }} />
+        <Pill
+          label={cfg().configured ? `${cfg().provider} · ${cfg().model}` : "LOCAL HEURISTIC"}
+          color={statusColor()}
+          bg="#161B25"
+        />
+      </View>
+      <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <Each of={LLM_PROVIDERS} key={(p) => p.id}>
+            {(p) => (
+              <View
+                role="button"
+                accessibilityLabel={`Provider ${p().name}`}
+                onPress={() => {
+                  provider.set(p().id);
+                  model.set(p().model);
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  backgroundColor: provider() === p().id ? "#24314A" : "#141821",
+                  borderWidth: 1,
+                  borderColor: provider() === p().id ? C.accent : C.border,
+                }}
+              >
+                <Text style={{ fontSize: 11.5, fontWeight: "600", color: provider() === p().id ? "#BFD7FF" : C.soft }}>
+                  {p().name}
+                </Text>
+              </View>
+            )}
+          </Each>
+        </View>
+
+        <Text style={{ fontSize: 11.5, color: C.muted, lineHeight: 17 }}>
+          {selected().desc} API keys are stored locally in <Text style={{ fontFamily: C.mono, color: C.soft }}>~/.config/nsh-one/llm.json</Text> with 0600 permissions and are never returned to the UI. Environment fallback: <Text style={{ fontFamily: C.mono, color: C.soft }}>OPENAI_API_KEY / ANTHROPIC_API_KEY / OPENROUTER_API_KEY</Text>.
+        </Text>
+
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+            <Label>MODEL</Label>
+            <Input
+              testID="llm-model"
+              value={model()}
+              onChange={(e) => model.set(e.value)}
+              placeholder={selected().model}
+              style={inputStyle()}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+            <Label>BASE URL (OPTIONAL)</Label>
+            <Input
+              testID="llm-base-url"
+              value={baseUrl()}
+              onChange={(e) => baseUrl.set(e.value)}
+              placeholder={provider() === "anthropic" ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/chat/completions"}
+              style={inputStyle()}
+            />
+          </View>
+        </View>
+
+        <View style={{ gap: 4 }}>
+          <Label>API KEY</Label>
+          <Input
+            testID="llm-api-key"
+            value={apiKey()}
+            onChange={(e) => apiKey.set(e.value)}
+            masked
+            placeholder={cfg().hasKey ? "•••••••• saved · leave empty to keep" : "paste API key (or set env var)"}
+            style={inputStyle()}
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: cfg().configured ? C.green : C.amber }} />
+          <Text style={{ fontSize: 11.5, color: statusColor(), flex: 1 }}>{statusText()}</Text>
+          <Btn
+            label="Clear saved key"
+            small
+            onPress={() => {
+              s.saveLlmConfig(provider(), model(), "-", baseUrl());
+              apiKey.set("");
+            }}
+          />
+          <Btn label="Regenerate recaps" small onPress={s.regenerateRecaps} />
+          <Btn
+            label="Save AI settings"
+            primary
+            small
+            onPress={() => {
+              s.saveLlmConfig(provider(), model(), apiKey(), baseUrl());
+              apiKey.set("");
+            }}
+          />
+        </View>
+        <Text style={{ fontSize: 10.5, color: C.faint }}>
+          Prompts are redacted locally and capped (Recap tail 1,500 chars, router tails 600 chars per agent). Never sent when provider is Local heuristic.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function inputStyle(): object {
+  return {
+    height: 34,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "#0D1015",
+    borderWidth: 1,
+    borderColor: C.border,
+    fontSize: 12,
+    color: C.text,
+    placeholderColor: C.faint,
+    caretColor: C.accent,
+    selectionColor: "rgba(91,157,255,0.3)",
+  };
 }
 
 export function SettingsPanel(props: { store: OneStore }) {
@@ -90,6 +242,8 @@ export function SettingsPanel(props: { store: OneStore }) {
               <Row label="platform" value={`${info().platform} / ${info().arch}`} />
             </View>
           </View>
+
+          <LlmSettings store={s} />
 
           <View style={{ gap: 8 }}>
             <Label>SECURITY POSTURE</Label>

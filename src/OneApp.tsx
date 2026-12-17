@@ -3,6 +3,7 @@ import { TitleBar } from "nsh/base";
 import { AgentView } from "./AgentView";
 import { Btn, C, Dot, Pill } from "./components";
 import { InboxView } from "./InboxView";
+import { RouterPanel } from "./RouterPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import { Sidebar } from "./Sidebar";
 import { createStore } from "./store";
@@ -22,48 +23,53 @@ export function OneApp() {
       keymap.bind(
         "j",
         () => {
-          if (s.screen() === "inbox" && !s.settingsOpen()) s.moveInbox(1);
+          if (s.screen() === "inbox" && !s.settingsOpen() && !s.routerOpen() && !s.shellConfirm()) s.moveInbox(1);
         },
         { when: "notEditing" },
       ),
       keymap.bind(
         "k",
         () => {
-          if (s.screen() === "inbox" && !s.settingsOpen()) s.moveInbox(-1);
+          if (s.screen() === "inbox" && !s.settingsOpen() && !s.routerOpen() && !s.shellConfirm()) s.moveInbox(-1);
         },
         { when: "notEditing" },
       ),
       keymap.bind(
         "1",
         () => {
-          if (s.screen() === "inbox" && !s.settingsOpen()) s.quickReply("1");
+          if (s.screen() === "inbox" && !s.settingsOpen() && !s.routerOpen() && !s.shellConfirm()) s.quickReply("1");
         },
         { when: "notEditing" },
       ),
       keymap.bind(
         "2",
         () => {
-          if (s.screen() === "inbox" && !s.settingsOpen()) s.quickReply("2");
+          if (s.screen() === "inbox" && !s.settingsOpen() && !s.routerOpen() && !s.shellConfirm()) s.quickReply("2");
         },
         { when: "notEditing" },
       ),
       keymap.bind(
         "3",
         () => {
-          if (s.screen() === "inbox" && !s.settingsOpen()) s.quickReply("3");
+          if (s.screen() === "inbox" && !s.settingsOpen() && !s.routerOpen() && !s.shellConfirm()) s.quickReply("3");
         },
         { when: "notEditing" },
       ),
       keymap.bind(
         "e",
         () => {
-          if (s.screen() === "inbox" && !s.settingsOpen()) s.archiveCurrent();
+          if (s.screen() === "inbox" && !s.settingsOpen() && !s.routerOpen() && !s.shellConfirm()) s.archiveCurrent();
         },
         { when: "notEditing" },
       ),
+      keymap.bind("mod+shift+r", () => s.openRouter()),
       keymap.bind("escape", () => {
         if (s.pending()) {
           s.cancelPending();
+        } else if (s.shellConfirm()) {
+          s.cancelShellSend();
+        } else if (s.routerOpen()) {
+          s.closeRouter();
         } else if (s.settingsOpen()) {
           s.closeSettings();
         } else if (s.screen() === "agent") {
@@ -112,6 +118,7 @@ export function OneApp() {
               </Text>
             </View>
           </If>
+          <Btn label="Router" tone="accent" small onPress={s.openRouter} />
           <Btn label="Refresh" tone="ghost" small onPress={() => s.refresh(true)} />
           <Btn label="Settings" tone="ghost" small onPress={s.openSettings} />
         </View>
@@ -268,6 +275,10 @@ export function OneApp() {
             </View>
           </View>
         </View>
+      </If>
+
+      <If when={s.routerOpen()}>
+        <RouterPanel store={s} />
       </If>
 
       <If when={s.settingsOpen()}>

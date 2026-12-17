@@ -274,11 +274,23 @@ function ChatPane(props: { store: OneStore }) {
             <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, flex: 1 }}>
               {r()?.title ?? ""}
             </Text>
+            <If when={s.aiBusy() === s.selected()}>
+              <Pill label="AI RECAP…" color="#A9CBFF" bg={C.accentSoft} />
+            </If>
+            <If when={r()?.usedLlm}>
+              <Pill label={`AI · ${r()?.provider}/${r()?.model}`} color="#A9CBFF" bg={C.accentSoft} />
+            </If>
+            <If when={r()?.fallback}>
+              <Pill label="LOCAL FALLBACK" color="#FFD48A" bg={C.amberSoft} />
+            </If>
             <If when={r()?.redacted}>
               <Pill label="REDACTED" color="#9BE7B7" bg={C.greenSoft} />
             </If>
           </View>
           <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft }}>{r()?.summary ?? ""}</Text>
+          <If when={!!r()?.error}>
+            <Text style={{ fontSize: 10.5, color: "#FFD48A" }}>AI provider fallback: {r()?.error}</Text>
+          </If>
           <If when={(r()?.metrics?.length ?? 0) > 0}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               <Each of={r()?.metrics ?? []} key="index">
