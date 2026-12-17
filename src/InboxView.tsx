@@ -140,7 +140,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
                 borderColor: "#5A4218",
               }}
             >
-              <Text style={{ fontSize: 13, lineHeight: 19, fontWeight: "600", color: "#FFE1AD" }}>
+              <Text style={{ fontSize: 13, lineHeight: 19, fontWeight: "600", color: "#FFE1AD", userSelect: "text", cursor: "text" }}>
                 {question()}
               </Text>
             </View>
@@ -175,7 +175,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
                         <Text style={{ width: 14, fontSize: 12.5, fontWeight: "800", color: kindIcon(item().kind).color, lineHeight: 19 }}>
                           {kindIcon(item().kind).icon}
                         </Text>
-                        <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 19, color: item().kind === "info" ? C.soft : C.text }}>
+                        <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 19, color: item().kind === "info" ? C.soft : C.text, userSelect: "text", cursor: "text" }}>
                           {item().text}
                         </Text>
                       </View>
@@ -245,7 +245,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
 
             <If when={recapBody() === null}>
               <View style={{ backgroundColor: "#0B0D12", borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#1E2430" }}>
-                <Text style={{ fontSize: 11, lineHeight: 16, color: "#B9C2D3", fontFamily: C.mono }}>
+                <Text style={{ fontSize: 11, lineHeight: 16, color: "#B9C2D3", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                   {preview() || "Agent finished. Open it to read the conversation."}
                 </Text>
               </View>

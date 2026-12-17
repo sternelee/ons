@@ -301,7 +301,7 @@ function ChatPane(props: { store: OneStore }) {
               <Pill label="REDACTED" color="#9BE7B7" bg={C.greenSoft} />
             </If>
           </View>
-          <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft }}>{r()?.summary ?? ""}</Text>
+          <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft, userSelect: "text", cursor: "text" }}>{r()?.summary ?? ""}</Text>
           <If when={!!r()?.error}>
             <Text style={{ fontSize: 10.5, color: "#FFD48A" }}>AI provider fallback: {r()?.error}</Text>
           </If>

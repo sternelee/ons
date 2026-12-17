@@ -225,7 +225,7 @@ export function RouterPanel(props: { store: OneStore }) {
                 <View style={{ gap: 3 }}>
                   <Label>PROMPT TO SEND</Label>
                   <View style={{ backgroundColor: "#0B0D12", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
-                    <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#DCE6FA", fontFamily: C.mono }}>
+                    <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#DCE6FA", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                       {decision()?.prompt}
                     </Text>
                   </View>
