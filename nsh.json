@@ -7,5 +7,26 @@
     "ons-native": {
       "path": "ext/ons-native"
     }
+  },
+  "capabilities": {
+    "windows": {
+      "kinds": [
+        "normal",
+        "overlay"
+      ],
+      "levels": [
+        "normal",
+        "floating",
+        "aboveDock"
+      ],
+      "max": 3,
+      "overlay": true
+    }
+  },
+  "macos": {
+    "infoPlist": {
+      "NSMicrophoneUsageDescription": "One records short voice requests locally to fill the router/chat input.",
+      "NSSpeechRecognitionUsageDescription": "One transcribes your voice locally through the macOS Speech framework."
+    }
   }
 }

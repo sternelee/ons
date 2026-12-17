@@ -6,8 +6,10 @@ mod llm;
 mod platform;
 mod recap;
 mod redact;
+pub mod remote;
 mod session;
 mod store;
+pub mod security;
 
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -281,6 +283,58 @@ impl One {
             Ok(value) => value,
             Err(error) => error_json(format!("speech task failed: {error}")),
         }
+    }
+
+    /// M4: this device's public identity + E2EE host key state and approved
+    /// devices (private keys and the content key are never returned).
+    pub fn remote_info() -> String {
+        remote::info_json()
+    }
+
+    /// M4: computes the 16-digit pairing code from a new device's public
+    /// keys and this device's keys.
+    pub fn remote_pairing_code(payload_json: String) -> String {
+        remote::pairing_code_for_json(&payload_json)
+    }
+
+    /// M4: approves a device after the user compared the 16-digit code,
+    /// signing a trust certificate and wrapping the content key for it.
+    pub fn remote_approve_device(payload_json: String) -> String {
+        remote::approve_device_json(&payload_json)
+    }
+
+    /// M4: removes an approved device and rotates the content key for all
+    /// remaining devices.
+    pub fn remote_remove_device(device_id: String) -> String {
+        remote::remove_device_json(&device_id)
+    }
+
+    /// M4: local demo of the pairing flow (generates a phone/browser identity
+    /// and approves it through the same trust chain).
+    pub fn remote_pair_demo(name: String) -> String {
+        remote::pair_demo_device_json(&name)
+    }
+
+    /// M4: verifies the full E2EE round trip for a paired demo device.
+    pub fn remote_demo_e2ee(device_id: String, text: String) -> String {
+        remote::demo_e2ee_json(&device_id, &text)
+    }
+
+    /// M4: signs, verifies and decrypts a demo remote command from a paired
+    /// device (signature + timestamp + replay rejection + AES-GCM payload).
+    pub fn remote_test_command(device_id: String, action_json: String) -> String {
+        remote::test_command_json(&device_id, &action_json)
+    }
+
+    /// M4: segmented file transfer. <= 5 MB inline encrypted; larger files use
+    /// a one-time key uploaded temporarily for at most 24 hours.
+    pub fn file_prepare(path: String) -> String {
+        remote::prepare_file_json(&path)
+    }
+
+    /// M4: fetches and decrypts a temporary transfer, destroying it at once.
+    pub fn file_fetch(transfer_id: String, key_b64: String) -> String {
+        remote::fetch_transfer_json(&transfer_id, &key_b64)
     }
 
     /// Loads persisted Bots, archive, Recaps and history.

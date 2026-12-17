@@ -19,6 +19,8 @@ import {
   type LlmConfig,
   type PendingSend,
   type PlatformInfo,
+  type RemoteInfo,
+  type RemoteResult,
   type PersistedState,
   type QuickOption,
   type RawAgent,
@@ -204,6 +206,9 @@ export interface OneStore {
   captureBusy: Signal<boolean>;
   speechBusy: Signal<boolean>;
   voiceError: Signal<string | null>;
+  remote: Signal<RemoteInfo>;
+  remoteBusy: Signal<boolean>;
+  remoteResult: Signal<RemoteResult | null>;
   agents: () => Agent[];
   allAgents: () => Agent[];
   queue: () => Agent[];
@@ -249,6 +254,11 @@ export interface OneStore {
   speechListen: () => void;
   prepareSpeech: () => void;
   clearPoint: () => void;
+  loadRemote: () => void;
+  pairDemoDevice: (name: string) => void;
+  removeRemoteDevice: (deviceId: string) => void;
+  demoE2ee: (deviceId: string) => void;
+  testRemoteCommand: (deviceId: string) => void;
 }
 
 export function createStore(): OneStore {
@@ -308,6 +318,9 @@ export function createStore(): OneStore {
   const captureBusy = signal(false);
   const speechBusy = signal(false);
   const voiceError = signal<string | null>(null);
+  const remote = signal<RemoteInfo>({ ok: false });
+  const remoteBusy = signal(false);
+  const remoteResult = signal<RemoteResult | null>(null);
 
   let interval: number | undefined;
   let platformInterval: number | undefined;
@@ -1104,6 +1117,103 @@ export function createStore(): OneStore {
 
   const clearPoint = () => pointPath.set(null);
 
+  const loadRemote = () => {
+    remote.set(
+      parseJson<RemoteInfo>(One.remoteInfo(), {
+        ok: false,
+        error: "bad remote response",
+      }),
+    );
+  };
+
+  const pairDemoDevice = (name: string) => {
+    if (remoteBusy()) return;
+    remoteBusy.set(true);
+    const res = parseJson<{ ok: boolean; name?: string; code?: string; deviceId?: string; error?: string }>(
+      One.remotePairDemo(name),
+      { ok: false },
+    );
+    remoteBusy.set(false);
+    if (!res.ok) {
+      remoteResult.set({ ok: false, title: "Pairing failed", detail: res.error ?? "unknown error" });
+      return;
+    }
+    remoteResult.set({
+      ok: true,
+      title: `Paired ${res.name ?? name}`,
+      detail: `16-digit code ${res.code ?? ""} · device ${res.deviceId ?? ""} · content key wrapped & trust certificate signed`,
+    });
+    showToast(`${res.name ?? name} paired · code ${res.code ?? ""}`);
+    loadRemote();
+  };
+
+  const removeRemoteDevice = (deviceId: string) => {
+    if (remoteBusy()) return;
+    remoteBusy.set(true);
+    const res = parseJson<{
+      ok: boolean;
+      keyId?: string;
+      keyVersion?: number;
+      approvedCount?: number;
+      rotated?: boolean;
+      error?: string;
+    }>(One.remoteRemoveDevice(deviceId), { ok: false });
+    remoteBusy.set(false);
+    if (!res.ok) {
+      remoteResult.set({ ok: false, title: "Remove failed", detail: res.error ?? "unknown error" });
+      return;
+    }
+    remoteResult.set({
+      ok: true,
+      title: "Device removed · content key rotated",
+      detail: `New ${res.keyId ?? ""} · version ${res.keyVersion ?? "?"} · ${res.approvedCount ?? 0} approved device(s) re-wrapped`,
+    });
+    showToast("Device removed · AES-256-GCM content key rotated");
+    loadRemote();
+  };
+
+  const demoE2ee = (deviceId: string) => {
+    const res = parseJson<{
+      ok: boolean;
+      roundTrip?: boolean;
+      keyId?: string;
+      keyVersion?: number;
+      ciphertextBytes?: number;
+      cipherPreview?: string;
+      error?: string;
+    }>(One.remoteDemoE2ee(deviceId, "Allow npm install stripe? 1 Yes"), { ok: false });
+    if (!res.ok) {
+      remoteResult.set({ ok: false, title: "E2EE roundtrip failed", detail: res.error ?? "unknown error" });
+      return;
+    }
+    remoteResult.set({
+      ok: res.roundTrip === true,
+      title: `E2EE roundtrip · ${res.roundTrip ? "passed" : "mismatch"}`,
+      detail: `${res.keyId ?? ""} v${res.keyVersion ?? "?"} · AES-256-GCM both ways · ${res.ciphertextBytes ?? 0} ciphertext bytes · preview ${res.cipherPreview ?? ""}`,
+    });
+  };
+
+  const testRemoteCommand = (deviceId: string) => {
+    const res = parseJson<{
+      ok: boolean;
+      commandId?: string;
+      verified?: boolean;
+      signatureVerified?: boolean;
+      replayRejected?: boolean;
+      payload?: string;
+      error?: string;
+    }>(One.remoteTestCommand(deviceId, JSON.stringify({ action: "echo", payload: "remote ping from One" })), { ok: false });
+    if (!res.ok) {
+      remoteResult.set({ ok: false, title: "Command verification failed", detail: res.error ?? "unknown error" });
+      return;
+    }
+    remoteResult.set({
+      ok: res.verified === true && res.signatureVerified === true && res.replayRejected === true,
+      title: "Signed command verified",
+      detail: `${res.commandId ?? ""} · Ed25519 signature ok · timestamp ok · replay rejected · decrypted payload ${res.payload ?? ""}`,
+    });
+  };
+
   const start = () => {
     if (started) return;
     started = true;
@@ -1122,6 +1232,7 @@ export function createStore(): OneStore {
       }),
     );
     platformRefresh(true);
+    loadRemote();
     refresh(true);
     if (screen() === "inbox") refreshInboxTail();
     interval = setInterval(() => refresh(false), 1400);
@@ -1177,6 +1288,9 @@ export function createStore(): OneStore {
     routerBusy,
     routerError,
     platform,
+    remote,
+    remoteBusy,
+    remoteResult,
     pointPath,
     captureBusy,
     speechBusy,
@@ -1226,5 +1340,10 @@ export function createStore(): OneStore {
     speechListen,
     prepareSpeech,
     clearPoint,
+    loadRemote,
+    pairDemoDevice,
+    removeRemoteDevice,
+    demoE2ee,
+    testRemoteCommand,
   };
 }

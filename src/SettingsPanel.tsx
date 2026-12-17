@@ -185,6 +185,122 @@ function inputStyle(): object {
   };
 }
 
+function RemoteSettings(props: { store: OneStore }) {
+  const s = props.store;
+  const r = () => s.remote();
+  const host = () => r().host;
+  const device = () => r().device;
+  const res = () => s.remoteResult();
+  const shortKey = (key: string) => (key.length > 22 ? `${key.slice(0, 12)}…${key.slice(-6)}` : key);
+  const devices = () => host()?.approvedDevices ?? [];
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Label>REMOTE & E2EE · M4</Label>
+        <View style={{ flex: 1 }} />
+        <Pill
+          label={r().ok ? `AES-256-GCM · KEY V${host()?.keyVersion ?? 1}` : "REMOTE UNAVAILABLE"}
+          color={r().ok ? "#9BE7B7" : "#FFD48A"}
+          bg="#161B25"
+        />
+      </View>
+      <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 }}>
+        <If when={!r().ok}>
+          <Text style={{ fontSize: 11.5, color: "#FFD48A" }}>{r().error ?? "Could not load remote device state"}</Text>
+        </If>
+        <If when={r().ok}>
+          <View style={{ gap: 4 }}>
+            <Row label="device id" value={shortKey(device()?.deviceId ?? "")} mono />
+            <Row label="signing key" value={`Ed25519 · ${shortKey(device()?.signPublicKey ?? "")}`} mono />
+            <Row label="wrapping key" value={`X25519 · ${shortKey(device()?.wrapPublicKey ?? "")}`} mono />
+            <Row label="key backend" value={`${device()?.backend ?? "software"}${device()?.secureEnclave ? " · Secure Enclave" : ""}`} />
+            <Row label="content key" value={`${host()?.keyId ?? ""} · v${host()?.keyVersion ?? 1} · ${host()?.approvedCount ?? 0} approved device(s)`} mono />
+            <Row label="key files" value={`${r().devicePath ?? ""} · ${r().remotePath ?? ""}`} mono />
+          </View>
+        </If>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <Btn
+            label={s.remoteBusy() ? "Working…" : "Pair demo iPhone"}
+            tone="accent"
+            small
+            disabled={s.remoteBusy()}
+            onPress={() => s.pairDemoDevice("Demo iPhone")}
+          />
+          <Btn
+            label="Pair demo browser"
+            tone="accent"
+            small
+            disabled={s.remoteBusy()}
+            onPress={() => s.pairDemoDevice("Demo Browser")}
+          />
+          <Text style={{ fontSize: 10.5, color: C.faint, flex: 1 }}>
+            New devices must present public keys + the same 16-digit code; the trusted Mac signs a certificate and wraps the content key.
+          </Text>
+        </View>
+
+        <If when={devices().length === 0}>
+          <Text style={{ fontSize: 11.5, color: C.muted }}>
+            No devices approved yet. Pair a demo device or call One.remotePairingCode / One.remoteApproveDevice from the pairing flow.
+          </Text>
+        </If>
+
+        <Each of={devices()} key={(d) => d.deviceId}>
+          {(item) => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", padding: 9, borderRadius: 8, backgroundColor: "#0F1218", borderWidth: 1, borderColor: C.border }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.green }} />
+              <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: C.text }}>{item().name}</Text>
+                  <If when={item().demo}>
+                    <Pill label="DEMO" color="#FFD48A" bg={C.amberSoft} />
+                  </If>
+                </View>
+                <Text style={{ fontSize: 10.5, color: C.muted, fontFamily: C.mono }}>
+                  {shortKey(item().deviceId)} · code {item().code} · key {item().keyId}
+                </Text>
+              </View>
+              <If when={item().demo}>
+                <Btn label="Test E2EE" small onPress={() => s.demoE2ee(item().deviceId)} />
+                <Btn label="Test command" small onPress={() => s.testRemoteCommand(item().deviceId)} />
+              </If>
+              <Btn label="Remove & rotate" small tone="danger" disabled={s.remoteBusy()} onPress={() => s.removeRemoteDevice(item().deviceId)} />
+            </View>
+          )}
+        </Each>
+
+        <If when={res() !== null}>
+          <View
+            style={{
+              padding: 10,
+              borderRadius: 8,
+              backgroundColor: res()?.ok ? C.greenSoft : C.redSoft,
+              borderWidth: 1,
+              borderColor: res()?.ok ? "#1F5136" : "#5A2424",
+              gap: 3,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: "700", color: res()?.ok ? "#9BE7B7" : "#FFB3B3" }}>{res()?.title}</Text>
+            <Text style={{ fontSize: 11, lineHeight: 16, color: C.soft, fontFamily: C.mono }}>{res()?.detail}</Text>
+          </View>
+        </If>
+
+        <View style={{ gap: 4, padding: 9, borderRadius: 8, backgroundColor: "#0B0D12", borderWidth: 1, borderColor: C.border }}>
+          <Label>SELF-HOSTED RELAY + LINUX OUTBOUND CONNECTOR</Label>
+          <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.muted, fontFamily: C.mono }}>
+            ons-relay --listen 127.0.0.1:8787{"\n"}
+            ons-connector --relay relay.example:8787 --config-dir ~/.config/nsh-one --host-id linux-vps{"\n"}
+            # connector dials out only; no inbound port; terminate TLS at a reverse proxy
+          </Text>
+          <Text style={{ fontSize: 10.5, color: C.faint }}>
+            Commands carry Ed25519 signature + timestamp + unique command id; payloads use AES-256-GCM content keys; replay and expired commands are rejected.
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function MacNativeSettings(props: { store: OneStore }) {
   const s = props.store;
   const p = () => s.platform();
@@ -312,6 +428,8 @@ export function SettingsPanel(props: { store: OneStore }) {
 
           <MacNativeSettings store={s} />
 
+          <RemoteSettings store={s} />
+
           <View style={{ gap: 8 }}>
             <Label>SECURITY POSTURE</Label>
             <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 7 }}>
@@ -366,6 +484,10 @@ export function SettingsPanel(props: { store: OneStore }) {
               <Row label="One.session()" value="~/.claude/projects/**/*.jsonl + ~/.codex/sessions/**/*.jsonl" mono />
               <Row label="One.recap()" value="cap 1,500 chars → secrets redaction → metrics + next steps" mono />
               <Row label="One.loadState()" value="~/.config/nsh-one/state.json" mono />
+              <Row label="One.remoteInfo()" value="device public keys + content key id/version + approved devices" mono />
+              <Row label="One.remotePairDemo()" value="generate phone identity → 16-digit code → trust cert + wrapped key" mono />
+              <Row label="One.remoteRemoveDevice()" value="remove device + rotate AES-256-GCM key + re-wrap for remaining" mono />
+              <Row label="One.filePrepare()" value="≤5 MB inline E2EE · >5 MB one-time key transfer (24h, fetch destroys)" mono />
             </View>
           </View>
 

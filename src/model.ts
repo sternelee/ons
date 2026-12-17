@@ -331,3 +331,42 @@ export interface PlatformInfo {
   stt?: SpeechStatus | null;
   capturesDir?: string;
 }
+
+export interface RemoteDevice {
+  deviceId: string;
+  name: string;
+  signPublicKey: string;
+  wrapPublicKey: string;
+  approvedAt: number;
+  code: string;
+  keyId: string;
+  keyVersion: number;
+  demo?: boolean;
+}
+
+export interface RemoteInfo {
+  ok: boolean;
+  device?: {
+    deviceId: string;
+    signPublicKey: string;
+    wrapPublicKey: string;
+    createdAt: number;
+    backend: string;
+    secureEnclave: boolean;
+  };
+  host?: {
+    keyId: string;
+    keyVersion: number;
+    approvedCount: number;
+    approvedDevices: RemoteDevice[];
+  };
+  devicePath?: string;
+  remotePath?: string;
+  error?: string;
+}
+
+export interface RemoteResult {
+  ok: boolean;
+  title: string;
+  detail: string;
+}

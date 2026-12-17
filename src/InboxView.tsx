@@ -235,8 +235,6 @@ export function InboxView(props: { store: OneStore }) {
                 : `${waiting()} waiting for approval · ${done()} done · ${q().length} in queue`}
             </Text>
           </View>
-          <Btn label="Router" small tone="accent" onPress={s.openRouter} />
-          <Btn label="Settings" small onPress={s.openSettings} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           <KeyCap label="J" />

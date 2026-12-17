@@ -1,8 +1,10 @@
 // Headless UI tests for One's inbox, undo buffer and diagnostics.
 import { expect, open, test } from "nsh/test";
 
+const openDesktop = () => open("./App.tsx", { platform: "macos", width: 1240, height: 820 });
+
 test("opens One with herdr, previews the inbox and undoes a reply", async () => {
-  const app = await open("./App.tsx");
+  const app = await openDesktop();
   expect(app.texts().join("\n")).toContain("Inbox");
   expect(app.texts().join("\n")).toContain("One — Agent Control Plane");
 
@@ -30,7 +32,7 @@ test("opens One with herdr, previews the inbox and undoes a reply", async () => 
 });
 
 test("archives an inbox card with E", async () => {
-  const app = await open("./App.tsx");
+  const app = await openDesktop();
   await app.press("Settings");
   await app.press("Clear history & recaps");
   await app.press("Enable sample inbox");
@@ -46,7 +48,7 @@ test("archives an inbox card with E", async () => {
 });
 
 test("M2: shows BYOK provider settings and routes one request via the router", async () => {
-  const app = await open("./App.tsx");
+  const app = await openDesktop();
 
   await app.press("Settings");
   expect(app.texts().join("\n")).toContain("AI PROVIDER · BYOK");
@@ -71,7 +73,7 @@ test("M2: shows BYOK provider settings and routes one request via the router", a
 });
 
 test("M3: exposes macOS permissions, edge HUD and Point at it controls", async () => {
-  const app = await open("./App.tsx");
+  const app = await openDesktop();
   await app.press("Settings");
   const settings = app.texts().join("\n");
   expect(settings).toContain("MACOS NATIVE EXPERIENCE · M3");
@@ -86,4 +88,45 @@ test("M3: exposes macOS permissions, edge HUD and Point at it controls", async (
   expect(router).toContain("Point at it · capture region");
   expect(router).toContain("Voice · 5s");
   expect(router).toContain("Point at it uses screencapture -i");
+});
+
+test("M4: pairs a demo device, verifies E2EE and signed commands, then rotates", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  expect(app.texts().join("\n")).toContain("REMOTE & E2EE · M4");
+  await app.press("Pair demo iPhone");
+  await app.waitUntil(() => app.texts().join("\n").includes("Paired Demo iPhone"));
+  const paired = app.texts().join("\n");
+  expect(paired).toContain("16-digit code");
+
+  await app.press("Test E2EE");
+  await app.waitUntil(() => app.texts().join("\n").includes("E2EE roundtrip · passed"));
+  expect(app.texts().join("\n")).toContain("AES-256-GCM both ways");
+
+  await app.press("Test command");
+  await app.waitUntil(() => app.texts().join("\n").includes("Signed command verified"));
+  const verified = app.texts().join("\n");
+  expect(verified).toContain("Ed25519 signature ok");
+  expect(verified).toContain("replay rejected");
+
+  await app.press("Remove & rotate");
+  await app.waitUntil(() => app.texts().join("\n").includes("content key rotated"));
+  expect(app.texts().join("\n")).toContain("re-wrapped");
+  await app.press("Close");
+});
+
+test("M4: iOS mobile companion renders touch tabs and agent drawer", async () => {
+  const app = await open("./App.tsx", { platform: "ios", width: 390, height: 844 });
+  const home = app.texts().join("\n");
+  expect(home).toContain("One");
+  expect(home).toContain("Inbox");
+  expect(home).toContain("Agents");
+
+  await app.press("Tab Agents");
+  expect(app.texts().join("\n")).toContain("Agents & Bots");
+  await app.press("Tab Router");
+  expect(app.texts().join("\n")).toContain("ONE DISPATCH · NO AUTONOMOUS LOOP");
+  await app.keyboard.press("escape");
+  await app.press("Tab Settings");
+  expect(app.texts().join("\n")).toContain("REMOTE & E2EE · M4");
 });

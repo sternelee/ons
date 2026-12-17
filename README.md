@@ -20,6 +20,10 @@ ext/ons-native/          纯 Rust 后端（#[native_module("ons-native")]）
   src/llm.rs             BYOK LLM（OpenAI/Anthropic/OpenRouter/claude CLI）+ AI Recap + Router
   src/platform.rs        M3 macOS：CGEventTap ⌥⌥、权限探针、screencapture、STT 助手
   swift/ons-stt.swift    内嵌 Swift Speech + AVAudioEngine 本地语音识别
+  src/security.rs        Ed25519 / X25519 / HKDF / AES-256-GCM / 配对码 / 签名命令与防重放
+  src/remote.rs          设备信任链、内容密钥分发与轮换、E2EE 演示、分段文件加密
+  src/bin/ons-relay.rs   自托管 Relay（TCP 换行 JSON，可置于 TLS 反向代理后）
+  src/bin/ons-connector.rs  Linux/远端纯出站连接器（验签→解密→herdr→加密回包）
 ```
 
 Rust 通过 `One` 模块向 TSX 暴露：`snapshot / refresh / readAgent / readPane / sendPrompt /
@@ -44,6 +48,15 @@ saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SO
   - `Point at it`：`screencapture -i` 框选屏幕区域，Router 中预览并附带意图（需要 Screen Recording 权限）
   - `Voice · 5s`：内嵌 Swift Speech + AVAudioEngine 本地转写（首次按需 `swiftc` 编译，需 Microphone + Speech Recognition 权限）
   - Settings → `MACOS NATIVE EXPERIENCE · M3` 查看权限状态、重试热键监听、跳转系统设置页
+- **M4 跨端与自托管 Remote**：
+  - 设备双密钥：Ed25519 命令签名密钥 + X25519 内容密钥封装密钥；私钥仅存 `~/.config/nsh-one/device.json`（0600）
+  - 每台 host 独立 AES-256-GCM Content Key，X25519 ECDH + HKDF-SHA256 逐设备封装
+  - 16 位配对码 + Ed25519 信任证书；移除设备立即轮换 Content Key 并重封装剩余设备
+  - 命令带签名 + 时间戳 + 唯一 Command ID，目标机校验设备、签名、±5 分钟时间窗与重放
+  - `ons-relay` 自托管中继 + `ons-connector` 纯出站连接器（不开放入站端口，支持 herdr 远程 prompt/send_keys/read/start）
+  - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
+  - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
+  - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
 - **Edge Toolbar**：右侧边缘按状态着色显示所有活跃 Agent。
 - **Sample Inbox**：Inbox 空态或 Settings 中可开启预览，体验阻塞审批与完成 Recap 流程。
 
@@ -52,7 +65,8 @@ saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SO
 ```sh
 nsh run      # 启动桌面应用（需要 herdr 运行以显示实时 Agent）
 nsh check    # Rust 声明生成 + TSX 类型检查
-nsh test     # Rust 单测 + NSH headless UI 测试
+nsh test     # Rust 单测 + Relay/Connector 集成测试 + NSH headless UI 测试（含 iOS 伴侣端）
+cargo build --manifest-path ext/ons-native/Cargo.toml --bins   # ons-relay / ons-connector
 ```
 
 ## 里程碑
@@ -62,4 +76,6 @@ nsh test     # Rust 单测 + NSH headless UI 测试
   Next Steps、本地 fallback、Router 面板与一次派发。API Key 仅存于 `~/.config/nsh-one/llm.json`（0600）。
 - **M3**：已完成 — 全局 `⌥⌥` 热键、置顶 Edge HUD 浮窗、Point at it 框选截图、本地 STT、
   权限探针与系统设置深链。需在系统设置中授予对应隐私权限后才能使用敏感能力。
-- **M4**：设备双密钥 / AES-256-GCM E2EE、Linux 出站 Connector、iOS 伴侣端待实现。
+- **M4**：已完成 — 设备双密钥 / AES-256-GCM E2EE、配对与密钥轮换、签名命令防重放、
+  自托管 `ons-relay` + 纯出站 `ons-connector`、分段文件加密、iOS/移动伴侣端界面。
+  生产部署请把 Relay 放在 TLS 反向代理或内网后。

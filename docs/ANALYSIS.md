@@ -164,7 +164,21 @@ ext/ons-native/
    - `One.sttPrepare()` 首次按需用 `swiftc` 编译 `~/.config/nsh-one/bin/ons-stt`，
      `One.speechListen(5)` 录音并用 macOS Speech 本地转写后写入 Router 输入框；
    - 独立 `<Window id="edge" kind="overlay" level="floating" transparent taskbar={false}>`
-     渲染 `EdgeBar`，按显示器可见区域贴在屏幕右侧，颜色圆点与主窗口同步，点击可选中并聚焦主窗口。
+     渲染 `EdgeBar`，按显示器可见区域贴在屏幕右侧，颜色圆点与主窗口同步，点击可选中并聚焦主窗口；
+9. M4 跨端与自托管 Remote：
+   - `security.rs`：每设备生成 Ed25519 命令签名密钥 + X25519 内容密钥封装密钥；
+     host 维护独立 AES-256-GCM Content Key；用 X25519 ECDH + HKDF-SHA256 派生密钥逐设备封装；
+   - 配对：两端公钥参与计算 16 位配对码（4 组 4 位），已信任 Mac 校验配对码后用
+     Ed25519 签出信任证书并分发 wrapped content key；
+   - 轮换：`One.remoteRemoveDevice()` 移除设备后递增密钥版本、生成新 Content Key，
+     并对剩余已批准设备重新封装；
+   - 远程命令 envelope：`{commandId, deviceId, timestamp, payload, signature}`，
+     payload 为 AES-256-GCM 密文；目标机校验设备批准列表、签名、±5 分钟时钟窗、Command ID 防重放；
+   - `ons-relay` 维护 connector 注册表与 requestId 回程路由；`ons-connector` 只主动外连
+     Relay，收到 command 后验签解密，通过本地 herdr UDS 执行 `snapshot/list/prompt/send_keys/
+     read/pane_read/start_agent/focus`，再把响应加密回传；不开放任何入站端口；
+       - `MobileApp.tsx`：同一套 store/Inbox/Agent/Router/Settings/Overlays 在 iOS 上以
+     全屏 + 底部 Tab + Agents 抽屉运行；`App.tsx` 根据 `platform.desktop` 在桌面双窗口与移动端之间切换。
 
 ## 6. 里程碑完成情况
 
@@ -173,14 +187,15 @@ ext/ons-native/
 | **M1 核心底座** | herdr 客户端（snapshot/subscribe/send_keys/prompt/pane.read）、本地会话解析、持久化、键盘 Inbox、双视图、Edge Toolbar | **已完成并测试**（含 mock 无关的真实 herdr 联调与本机 headless UI 测试） |
 | **M2 智能路由与 Recap** | 本地脱敏器、Recap 引擎、Next Steps、BYOK LLM 客户端与路由 | **已完成**：支持 OpenAI / Anthropic / OpenRouter / 本地 `claude -p`；API Key 存 `~/.config/nsh-one/llm.json`（0600，不回传 UI）；结构化 AI Recap + 本地 fallback；Router 面板一次派发并带 receipt；密钥脱敏与上下文上限贯穿全部出站 Prompt |
 | **M3 macOS 原生体验** | 全局双击 ⌥⌥、边缘置顶浮窗、框选截图 Point at it、本地 STT | **已完成**：CGEventTap 监听双击 Option；NSH overlay 独立浮窗（置顶/透明/无任务栏）；`screencapture -i` 框选截图；内嵌 Swift Speech + AVAudioEngine 本地识别；权限探测与系统设置深链 + 设置页状态面板 |
-| **M4 跨端与自托管 Remote** | 设备双密钥 + AES-256-GCM E2EE、Linux 出站 `ons-connector`、iOS 伴侣端 | **架构与安全规则已文档化**；尚未实现网络传输/配对协议与移动端打包 |
+| **M4 跨端与自托管 Remote** | 设备双密钥 + AES-256-GCM E2EE、Linux 出站 `ons-connector`、iOS 伴侣端 | **已完成**：Ed25519 签名 + X25519 密钥封装 + AES-256-GCM 内容密钥；16 位配对码 + 信任证书；设备移除即轮换内容密钥并重封装；签名/时间戳/Command ID 防重放；`ons-relay` 自托管中继 + `ons-connector` 纯出站连接器；iOS/移动端同一套 TSX 伴侣界面；分段文件加密传输 |
 
 ## 7. 验证结果
 
 ```sh
 nsh check   # Rust 声明生成 + TSX 类型检查通过
-nsh test    # Rust 16 个单测 + NSH headless UI 4 个流程 = 20 passed
+nsh test    # Rust 23 个单测 + 1 个 Relay/Connector 端到端集成测试 + NSH headless UI 6 个流程 = 30 passed
 swiftc -O -o /tmp/ons-stt ext/ons-native/swift/ons-stt.swift && /tmp/ons-stt --check
+cargo build --manifest-path ext/ons-native/Cargo.toml --bins   # ons-relay + ons-connector
 ```
 
 已验证行为：herdr 实时连接与版本/协议读取、Inbox 队列与选项解析、
@@ -188,6 +203,9 @@ swiftc -O -o /tmp/ons-stt ext/ons-native/swift/ons-stt.swift && /tmp/ons-stt --c
 Visual Recap/Next Steps 展示、`!` shell 二次确认、Settings 诊断面板、状态持久化、
 BYOK 设置界面（不泄露 Key）、Router 意图路由（本地规则）与一次派发 / 撤销流程、
 M3 权限设置页（Accessibility / Screen Recording / Speech / Microphone）、Edge HUD 悬浮窗口、
-Point at it 与 Voice 控件、Swift STT 助手 `--check` 编译与运行。
+Point at it 与 Voice 控件、Swift STT 助手 `--check` 编译与运行、
+M4 密码学单测（密钥派生/封装/AES-GCM 篡改/配对码/证书/签名/时间窗/重放拒绝）、
+Relay+Connector 端到端往返与重放拒绝、Remote 设置界面设备配对/E2EE 往返/签名命令/轮换、
+iOS 伴侣端界面测试。
 
-> 开发进度（2026）：M1、M2、M3 已完成并提交；M3 需要用户授予 Accessibility（⌥⌥）、Screen Recording（Point at it）、Microphone + Speech Recognition（Voice）权限；下一步 M4。
+> 开发进度（2026）：M1、M2、M3、M4 均已实现并提交。M3 敏感能力需要用户授予 Accessibility / Screen Recording / Microphone + Speech Recognition 权限；M4 的 Relay 为裸 TCP 换行 JSON，生产部署请置于 TLS 反向代理或 Tailscale 内网，并在两端保持时钟同步。
