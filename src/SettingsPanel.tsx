@@ -291,12 +291,16 @@ export function RemoteSettings(props: { store: OneStore }) {
         <View style={{ gap: 4, padding: 9, borderRadius: 8, backgroundColor: "#1D1D1F", borderWidth: 1, borderColor: C.border }}>
           <Label>SELF-HOSTED RELAY + LINUX OUTBOUND CONNECTOR</Label>
           <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.muted, fontFamily: C.mono }}>
-            ons-relay --listen 127.0.0.1:8787{"\n"}
-            ons-connector --relay relay.example:8787 --config-dir ~/.config/nsh-one --host-id linux-vps{"\n"}
-            # connector dials out only; no inbound port; terminate TLS at a reverse proxy
+            ons-relay --listen 0.0.0.0:8787 --token RELAY_TOKEN{"\n"}
+            ons-connector --relay ws://relay.example.com:8787 --token RELAY_TOKEN --host-id linux-vps{"\n"}
+            # open http://relay:8787 on desktop or phone browser · wss:// via TLS reverse proxy{"\n"}
+            # connector dials out only; no inbound port
           </Text>
-          <Text style={{ fontSize: 10.5, color: C.faint }}>
-            Commands carry Ed25519 signature + timestamp + unique command id; payloads use AES-256-GCM content keys; replay and expired commands are rejected.
+          <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.faint }}>
+            Web & mobile browser: the relay serves a responsive UI to view agent status, read conversations / terminal
+            output and reply. Commands carry Ed25519 signature + timestamp + unique command id; payloads use
+            AES-256-GCM content keys; replay and expired commands are rejected. Protect the relay with --token and TLS
+            (reverse proxy or Tailscale).
           </Text>
         </View>
       </View>

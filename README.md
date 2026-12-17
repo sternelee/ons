@@ -22,8 +22,9 @@ ext/ons-native/          纯 Rust 后端（#[native_module("ons-native")]）
   swift/ons-stt.swift    内嵌 Swift Speech + AVAudioEngine 本地语音识别
   src/security.rs        Ed25519 / X25519 / HKDF / AES-256-GCM / 配对码 / 签名命令与防重放
   src/remote.rs          设备信任链、内容密钥分发与轮换、E2EE 演示、分段文件加密
-  src/bin/ons-relay.rs   自托管 Relay（TCP 换行 JSON，可置于 TLS 反向代理后）
-  src/bin/ons-connector.rs  Linux/远端纯出站连接器（验签→解密→herdr→加密回包）
+  src/ws.rs              轻量 WebSocket 客户端/服务端（支持 ws:// 与 wss:// 经 openssl）
+  src/bin/ons-relay.rs   自托管 Relay：单端口 HTTP + WebSocket + 内置响应式 Web/Mobile UI
+  src/bin/ons-connector.rs  Linux/远端纯出站 WebSocket 连接器（状态推送 + 会话/终端读取与回复）
 ```
 
 Rust 通过 `One` 模块向 TSX 暴露：`snapshot / refresh / readAgent / readPane / sendPrompt /
@@ -62,7 +63,11 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - 每台 host 独立 AES-256-GCM Content Key，X25519 ECDH + HKDF-SHA256 逐设备封装
   - 16 位配对码 + Ed25519 信任证书；移除设备立即轮换 Content Key 并重封装剩余设备
   - 命令带签名 + 时间戳 + 唯一 Command ID，目标机校验设备、签名、±5 分钟时间窗与重放
-  - `ons-relay` 自托管中继 + `ons-connector` 纯出站连接器（不开放入站端口，支持 herdr 远程 prompt/send_keys/read/start）
+  - `ons-relay` 自托管中继（参考 alma-relay 的单端口 HTTP+WS 架构）+ 内置响应式 Web/Mobile UI
+  - `ons-connector` 纯出站 WebSocket 连接器：主动外连 Relay、每 2 秒推送 Agent 状态，不开放入站端口
+  - 浏览器/手机浏览器打开 Relay 地址即可：按 Needs you / Finished / Working / Quiet 查看 Agent 状态、
+    阅读 Chat 会话与 Terminal 输出、点击编号选项或输入回复，命令经 Relay → Connector → herdr / Herdr.app 执行
+  - 支持 `--token` 访问密钥鉴权；生产可置于 TLS 反向代理后（浏览器自动用 wss://），Connector 可用 `wss://`
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
@@ -81,6 +86,35 @@ nsh check    # Rust 声明生成 + TSX 类型检查
 nsh test     # Rust 25 项 + NSH headless UI 7 项（含 iOS 伴侣端与 One 对齐页面）
 cargo build --manifest-path ext/ons-native/Cargo.toml --bins   # ons-relay / ons-connector
 ```
+
+## 自托管 Relay + Web / 手机浏览器
+
+```sh
+# 1. 启动 Relay（单端口同时提供 Web UI、/healthz、/ws 和 /agent）
+ons-relay --listen 0.0.0.0:8787 --token <access-key>
+
+# 2. 在运行 Agent 的机器上启动纯出站 Connector（不需要任何入站端口）
+ons-connector --relay ws://relay.example.com:8787 --token <access-key> \
+  --host-id linux-vps --name "Linux VPS"
+
+# 3. 桌面或手机浏览器打开：http://relay.example.com:8787
+#    （若启用 --token，页面会要求输入访问密钥）
+```
+
+Relay 端点：
+
+| 端点 | 作用 |
+| --- | --- |
+| `GET /` | 响应式 Web/Mobile UI（状态分组、Chat/Terminal、快捷选项与回复框） |
+| `GET /healthz` | `{ok, edition:"ons-relay", version, protocol, hosts}`，含在线机器与最新 Agent 快照 |
+| `GET /api/hosts` | 机器列表 + 最新快照 JSON |
+| `WS /agent` | Connector 注册（`register`）与命令/响应路由 |
+| `WS /ws?token=…` | Web/手机客户端订阅 hosts / status，并发送 command |
+
+WebSocket 消息：`register → registered`，`hosts`，`status`，`subscribe`，`command → response`，
+`auth / auth_required`，`ping / pong`。普通 Web 会话由 Relay token + TLS 保护；原生的
+Ed25519 签名 + AES-256-GCM 密文 command envelope 仍可经同一 Relay 转发（Connector 同时支持两条路径）。
+Relay 不持久化任何状态，只保存内存中的在线连接与最新快照。
 
 ## 里程碑
 

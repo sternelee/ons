@@ -1,14 +1,15 @@
 //! One's native side: a Rust control plane over herdr's Unix socket, local
 //! agent session files, redacted Recaps and durable state.
 
-mod herdr;
-mod llm;
+pub mod herdr;
+pub mod llm;
 mod platform;
 mod recap;
 mod redact;
 pub mod remote;
-mod session;
+pub mod session;
 mod store;
+pub mod ws;
 pub mod security;
 
 use nsh_core::prelude::*;

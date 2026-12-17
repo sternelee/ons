@@ -253,3 +253,40 @@ iOS 伴侣端界面测试。
   `Back to Inbox` 操作行）、圆角 Composer（`＋`、输入框、`🎙`、圆形发送箭头）及底部元数据行
   `项目 | 类型 | Herdr app/herdr 来源`。
 - Inbox 完成卡同步改为圆形 Recap 图标与全宽 Next steps 行；`Done` 状态文案对齐为 `Finished`。
+
+
+## 9. ons-relay v2：参考 alma-relay 的 Web/Mobile 远程控制
+
+对照 `/Users/sternelee/Downloads/alma-relay-main` 的架构（单端口、桌面/Connector 主动外连、客户端经 HTTP/WS 访问、
+无落盘、`/healthz`、注册令牌、内存路由）实现：
+
+```text
+ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──▶ ons-relay
+                                                                         ▲
+                                       HTTPS/WSS /ws + GET / (Web UI) ───┘ desktop / phone browser
+```
+
+### Relay 能力
+- 单端口同时服务 `GET /`（内置 HTML/CSS/JS，无外部依赖）、`GET /healthz`、`GET /api/hosts`、`WS /agent`、`WS /ws`。
+- `--token` / `ONS_RELAY_TOKEN` 访问密钥：Connector 在 `register` 帧提交，Web 客户端用 `?token=` 或
+  `{t:"auth"}` 登录；错误返回 `auth_required` / `4401`。
+- 内存中保存每台机器的 `online`、`lastSeen`、最新 `snapshot`、客户端订阅过滤和 `requestId → client` 路由；
+  不写磁盘。Connector 断线保留最后快照并在重连后替换旧连接（close 4000）。
+- 同时路由两类命令：
+  1. Web/手机明文 command（Relay token + TLS 保护）：`snapshot / messages / read / prompt / send_keys / focus / list`；
+  2. 原生设备 E2EE envelope：Connector 校验 Ed25519 签名、±5 分钟时间窗、Command ID 防重放，AES-256-GCM 解密后执行并加密回包。
+
+### Connector 能力
+- 以 WebSocket 客户端主动连接 `ws://` 或 `wss://`（`wss://` 通过系统 `openssl s_client` 隧道，避免打包 TLS 栈）；
+  也接受 `http(s)://host:port` 归一化。断线自动重连。
+- 注册后立即启动状态推送线程，每 2 秒调用 `herdr::snapshot()`（同时合并 herdr CLI 与 Herdr.app/hc 终端）发送
+  `{t:"status", hostId, snapshot}`。
+- 新增 `messages` 动作：解析当前 Agent 的 Claude Code / Codex 本地会话 JSONL 返回真实对话（按 cwd 回退最新会话）；
+  `read` 同时支持 herdr `pane.read` 与 `hc read`；`prompt/send_keys/focus` 自动按 `hc:<address>` 路由到 Herdr.app。
+
+### Web / Mobile UI
+- 响应式深色 One 风格界面：顶部机器选择器 + 连接状态；左侧按 `Needs you / Finished / Working / Quiet` 分组的 Agent 列表；
+  右侧 Chat / Terminal 双视图、可选中文本、阻塞时解析终端编号选项作为快捷按钮、底部圆角 Composer 回复框。
+- 直接打开即用：手机浏览器无需安装 App；桌面宽屏为双栏，`@media (max-width:780px)` 自动切换为上下布局和触控尺寸。
+- 验证：`tests/m4_remote.rs` 端到端覆盖 Web UI / `/healthz`、Connector 注册、明文 `echo/snapshot/read/prompt`、
+  签名加密命令解密以及重放拒绝；本机冒烟验证 Relay 在线列出 `nanoterm-93 / test-t5r / haha-t5s / rpi-extension-t104`。

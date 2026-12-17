@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1c1e">
+<title>One Relay</title>
+<style>
+  :root {
+    --bg:#1c1c1e; --panel:#252527; --card:#2b2b2e; --card2:#343438; --border:#3a3a3d; --border2:#505055;
+    --text:#f2f2f4; --soft:#c7c7cc; --muted:#9a9aa1; --faint:#6f6f76;
+    --green:#3bb273; --amber:#e0a33e; --red:#db5c5c; --blue:#6ea8ff; --purple:#c77dff;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; }
+  button,input,textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  #app { height:100%; display:flex; flex-direction:column; }
+  header { height:52px; display:flex; align-items:center; gap:10px; padding:0 14px; background:var(--panel); border-bottom:1px solid var(--border); flex-shrink:0; }
+  .logo { width:28px; height:28px; border-radius:9px; background:#ededf0; color:#1b1b1d; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:15px; }
+  .brand { font-weight:800; font-size:15px; }
+  .sub { color:var(--muted); font-size:11px; }
+  .grow { flex:1; min-width:0; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex-shrink:0; }
+  .dot.on { background:var(--green); } .dot.off { background:var(--red); }
+  select { background:var(--card); border:1px solid var(--border); border-radius:9px; padding:6px 10px; font-size:12.5px; max-width:200px; }
+  .btn { background:var(--card2); border:1px solid var(--border); border-radius:9px; padding:7px 12px; font-size:12.5px; font-weight:600; }
+  .btn:hover { background:#3f3f44; }
+  .btn.primary { background:#ededf0; color:#1b1b1d; border-color:#ededf0; }
+  .btn.primary:disabled { opacity:.4; }
+  .btn.ghost { background:transparent; border-color:transparent; color:var(--soft); }
+  .layout { flex:1; min-height:0; display:flex; }
+  aside { width:268px; background:var(--panel); border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0; flex-shrink:0; }
+  .groups { flex:1; overflow-y:auto; padding:8px; }
+  .group-label { font-size:11.5px; font-weight:700; color:var(--muted); padding:10px 10px 4px; display:flex; justify-content:space-between; }
+  .agent-row { display:flex; align-items:center; gap:10px; padding:8px 9px; border-radius:12px; border:1px solid transparent; cursor:pointer; margin-bottom:2px; }
+  .agent-row:hover { background:#333337; }
+  .agent-row.active { background:#3a3a3e; border-color:#4e4e54; }
+  .avatar { width:30px; height:30px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#ececf0; flex-shrink:0; position:relative; }
+  .avatar .badge { position:absolute; right:-2px; bottom:-2px; width:11px; height:11px; border-radius:50%; border:2px solid var(--panel); }
+  .agent-meta { flex:1; min-width:0; }
+  .agent-name { font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .agent-sub { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .status-text { font-size:10px; font-weight:600; white-space:nowrap; }
+  main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
+  .main-head { display:flex; align-items:center; gap:9px; padding:11px 18px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .title { font-size:16px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:45vw; }
+  .pill { font-size:10.5px; font-weight:600; padding:2px 7px; border-radius:6px; background:#343438; color:var(--soft); white-space:nowrap; }
+  .tabs { display:flex; gap:2px; background:#202023; border:1px solid var(--border); border-radius:9px; padding:2px; }
+  .tab { padding:4px 11px; border-radius:6px; font-size:11.5px; font-weight:600; color:var(--muted); border:none; background:transparent; }
+  .tab.active { background:#45454a; color:#f2f2f4; }
+  .body { flex:1; min-height:0; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px; }
+  .msg { padding:13px 15px; border-radius:16px; border:1px solid var(--border); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; line-height:1.6; white-space:pre-wrap; word-break:break-word; user-select:text; }
+  .msg.user { background:#35353a; border-color:#48484d; }
+  .msg.assistant { background:var(--card); }
+  .msg-role { font-size:10px; color:var(--muted); margin-bottom:4px; font-family:inherit; letter-spacing:.4px; text-transform:uppercase; }
+  .time { font-size:10.5px; color:var(--faint); }
+  .terminal { margin:0; padding:14px; background:#19191b; border:1px solid var(--border); border-radius:14px; color:#e4e4e8; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word; user-select:text; overflow-x:auto; }
+  .empty { margin:auto; text-align:center; color:var(--muted); max-width:420px; line-height:1.6; font-size:13px; }
+  .options { display:flex; gap:8px; flex-wrap:wrap; padding:10px 18px 0; }
+  .option { display:flex; align-items:center; gap:8px; padding:8px 11px; border-radius:10px; background:#3a3224; border:1px solid #5a4a2a; font-size:12.5px; }
+  .option .k { width:22px; height:22px; border-radius:6px; background:#5a4a2a; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; }
+  .composer-wrap { padding:8px 16px 10px; border-top:1px solid var(--border); background:var(--bg); }
+  .composer { display:flex; align-items:center; gap:7px; padding:6px 8px; background:#2a2a2d; border:1px solid var(--border); border-radius:20px; }
+  .composer input { flex:1; min-width:0; background:transparent; border:none; outline:none; padding:8px 6px; font-size:13.5px; }
+  .composer input::placeholder { color:var(--faint); }
+  .send { width:32px; height:32px; border-radius:50%; border:none; background:#ededf0; color:#1b1b1d; font-weight:800; font-size:16px; flex-shrink:0; }
+  .send:disabled { background:#3a3a3e; color:var(--muted); }
+  .hint { display:flex; gap:8px; flex-wrap:wrap; padding:6px 4px 0; color:var(--faint); font-size:10.5px; }
+  .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#2f2f33; border:1px solid var(--border2); padding:8px 14px; border-radius:10px; font-size:12px; z-index:50; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
+  .toast.show { opacity:1; }
+  .login { position:fixed; inset:0; background:#111113cc; display:none; align-items:center; justify-content:center; padding:20px; z-index:80; }
+  .login.show { display:flex; }
+  .login-box { width:360px; max-width:100%; background:var(--panel); border:1px solid var(--border2); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .login-box h2 { margin:0; font-size:17px; }
+  .login-box p { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+  .login-box input { height:38px; border-radius:9px; border:1px solid var(--border); background:#202023; padding:0 11px; }
+  .host-offline { padding:20px; color:var(--muted); font-size:13px; }
+  @media (max-width: 780px) {
+    header { height:48px; padding:0 10px; gap:7px; }
+    .sub, .brand { display:none; }
+    .layout { flex-direction:column; }
+    aside { width:100%; height:34vh; max-height:280px; border-right:none; border-bottom:1px solid var(--border); }
+    .main-head { padding:9px 12px; }
+    .title { max-width:52vw; font-size:15px; }
+    .body { padding:12px; }
+    .composer-wrap { padding:6px 10px calc(8px + env(safe-area-inset-bottom)); }
+    .options { padding:8px 12px 0; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">O</div>
+    <div>
+      <div class="brand">One Relay</div>
+      <div class="sub">Agents &amp; sessions from anywhere</div>
+    </div>
+    <div class="grow"></div>
+    <div id="conn" class="dot"></div>
+    <select id="hostSelect" title="Machine"></select>
+    <button id="refreshBtn" class="btn ghost">Refresh</button>
+  </header>
+  <div class="layout">
+    <aside>
+      <div id="groups" class="groups"></div>
+    </aside>
+    <main>
+      <div id="mainHead" class="main-head" style="display:none">
+        <div id="agentTitle" class="title"></div>
+        <span id="agentPill" class="pill"></span>
+        <span id="agentProject" class="pill"></span>
+        <div class="grow"></div>
+        <div class="tabs">
+          <button id="tabChat" class="tab active">Chat</button>
+          <button id="tabTerminal" class="tab">Terminal</button>
+        </div>
+        <button id="focusBtn" class="btn ghost">Focus</button>
+      </div>
+      <div id="options" class="options"></div>
+      <div id="body" class="body">
+        <div class="empty">Select an agent on the left to read its conversation and reply.</div>
+      </div>
+      <div id="composerWrap" class="composer-wrap" style="display:none">
+        <form id="form" class="composer">
+          <input id="input" autocomplete="off" placeholder="Message the agent…" />
+          <button id="sendBtn" class="send" type="submit" disabled>↑</button>
+        </form>
+        <div id="hint" class="hint"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<div id="login" class="login">
+  <form id="loginForm" class="login-box">
+    <h2>Connect to One Relay</h2>
+    <p>Enter the relay access key. It is stored in this browser only and sent over the WebSocket connection.</p>
+    <input id="tokenInput" type="password" placeholder="Relay access key" autocomplete="off" />
+    <button class="btn primary" type="submit" style="height:38px">Connect</button>
+  </form>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const STATUS = { working:{label:'Working',color:'#6ea8ff'}, blocked:{label:'Needs you',color:'#e0a33e'}, done:{label:'Finished',color:'#3bb273'}, idle:{label:'Quiet',color:'#8a8a92'}, unknown:{label:'Quiet',color:'#8a8a92'} };
+  const AVATARS = ['#3b6ea8','#7c5cbf','#2f8f70','#b7791f','#b45b5b','#4c6b8a','#8a5a9e','#2d7f99'];
+  let ws = null;
+  let token = localStorage.getItem('ons_relay_token') || new URLSearchParams(location.search).get('token') || '';
+  let hosts = [];
+  let snapshots = {};
+  let selectedHost = localStorage.getItem('ons_relay_host') || null;
+  let selectedAgent = null;
+  let messages = [];
+  let terminal = '';
+  let view = 'chat';
+  let pending = new Map();
+  let nextId = 1;
+  let loading = false;
+  let authenticated = !token;
+  let reconnectTimer = null;
+  let lastTerminalRefresh = 0;
+
+  const toastEl = $('toast');
+  let toastTimer;
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+  function colorFor(name) {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return AVATARS[h % AVATARS.length];
+  }
+  function projectName(cwd) {
+    if (!cwd) return 'workspace';
+    return cwd.replace(/\/+$/,'').split('/').pop() || cwd;
+  }
+  function normalizeStatus(raw) {
+    return ['working','blocked','done','idle','unknown'].includes(raw) ? raw : 'unknown';
+  }
+  function kindLabel(agent) {
+    const k = agent.agent || agent.kind || 'agent';
+    return String(k).replace('claude-code','claude');
+  }
+  function agentId(agent) { return agent.name || agent.pane_id || 'unknown'; }
+  function currentHost() { return hosts.find(h => h.hostId === selectedHost) || hosts[0]; }
+  function currentSnapshot() { return snapshots[selectedHost] || (currentHost() && currentHost().snapshot) || { agents: [] }; }
+  function currentAgents() {
+    const snap = currentSnapshot();
+    const list = Array.isArray(snap.agents) ? snap.agents : [];
+    return list.filter(a => a && (a.name || a.pane_id)).map(a => ({
+      ...a,
+      name: a.name || a.pane_id,
+      status: normalizeStatus(a.agent_status || a.status || 'unknown'),
+      kind: kindLabel(a),
+      project: projectName(a.foreground_cwd || a.cwd || ''),
+      cwd: a.foreground_cwd || a.cwd || '',
+    }));
+  }
+  function selectedAgentObj() { return currentAgents().find(a => a.name === selectedAgent) || null; }
+
+  function connect() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    clearTimeout(reconnectTimer);
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const q = token ? `?token=${encodeURIComponent(token)}` : '';
+    ws = new WebSocket(`${proto}://${location.host}/ws${q}`);
+    setConn('connecting');
+    ws.onopen = () => { authenticated = true; $('login').classList.remove('show'); setConn('on'); };
+    ws.onclose = () => { setConn('off'); reconnectTimer = setTimeout(connect, 1500); };
+    ws.onerror = () => {};
+    ws.onmessage = (event) => {
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return; }
+      handleMessage(msg);
+    };
+  }
+  function setConn(state) {
+    const el = $('conn');
+    el.className = 'dot ' + (state === 'on' ? 'on' : state === 'off' ? 'off' : '');
+  }
+  function send(msg) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) { toast('Relay is not connected'); return false; }
+    ws.send(JSON.stringify(msg));
+    return true;
+  }
+  function request(action, extra = {}, timeoutMs = 15000) {
+    const host = selectedHost || (hosts[0] && hosts[0].hostId);
+    if (!host) { toast('No machine connected'); return Promise.resolve({ ok:false, error:'No machine connected' }); }
+    const requestId = `r-${Date.now()}-${nextId++}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pending.delete(requestId);
+        resolve({ ok:false, error:'Request timed out' });
+      }, timeoutMs);
+      pending.set(requestId, { resolve, timer, action });
+      send({ t:'command', hostId:host, requestId, action, ...extra });
+    });
+  }
+  function handleMessage(msg) {
+    switch (msg.t) {
+      case 'auth_required':
+        authenticated = false;
+        $('login').classList.add('show');
+        break;
+      case 'hosts':
+        hosts = Array.isArray(msg.hosts) ? msg.hosts : [];
+        for (const h of hosts) if (h.snapshot) snapshots[h.hostId] = h.snapshot;
+        if (!selectedHost || !hosts.some(h => h.hostId === selectedHost)) {
+          selectedHost = hosts.length ? hosts[0].hostId : null;
+        }
+        if (selectedHost) send({ t:'subscribe', hostId:selectedHost });
+        renderHosts();
+        renderAgents();
+        if (selectedAgent) refreshSelected();
+        break;
+      case 'status':
+        if (msg.hostId && msg.snapshot) snapshots[msg.hostId] = msg.snapshot;
+        if (msg.hostId) {
+          const host = hosts.find(h => h.hostId === msg.hostId);
+          if (host) { host.online = true; host.snapshot = msg.snapshot; }
+        }
+        if (msg.hostId === selectedHost) {
+          renderAgents();
+          if (selectedAgent) {
+            const now = Date.now();
+            if (now - lastTerminalRefresh > 1500) refreshTerminal();
+          }
+        }
+        break;
+      case 'response': {
+        const p = pending.get(msg.requestId);
+        if (p) {
+          clearTimeout(p.timer);
+          pending.delete(msg.requestId);
+          p.resolve(msg);
+        }
+        break;
+      }
+      case 'error': toast(msg.error || 'Relay error'); break;
+      case 'pong': break;
+    }
+  }
+  function renderHosts() {
+    const sel = $('hostSelect');
+    sel.innerHTML = '';
+    if (!hosts.length) {
+      const o = document.createElement('option');
+      o.textContent = 'No machines';
+      sel.appendChild(o);
+      return;
+    }
+    for (const h of hosts) {
+      const o = document.createElement('option');
+      o.value = h.hostId;
+      o.textContent = `${h.name || h.hostId}${h.online ? '' : ' (offline)'}`;
+      if (h.hostId === selectedHost) o.selected = true;
+      sel.appendChild(o);
+    }
+  }
+  function renderGroups() {
+    const root = $('groups');
+    root.innerHTML = '';
+    const host = currentHost();
+    if (!host || host.online === false) {
+      const d = document.createElement('div');
+      d.className = 'host-offline';
+      d.textContent = hosts.length ? 'This machine is offline. The connector reconnects outward automatically.' : 'No connector connected yet. Start ons-connector --relay <this-relay>.';
+      root.appendChild(d);
+      return;
+    }
+    const agents = currentAgents();
+    if (!agents.length) {
+      const d = document.createElement('div');
+      d.className = 'host-offline';
+      d.textContent = 'No agents running on this machine. Start Claude Code, Codex or OpenCode inside herdr / Herdr app.';
+      root.appendChild(d);
+      return;
+    }
+    const groups = [
+      ['Needs you', agents.filter(a => a.status === 'blocked')],
+      ['Finished', agents.filter(a => a.status === 'done')],
+      ['Working', agents.filter(a => a.status === 'working')],
+      ['Quiet', agents.filter(a => a.status === 'idle' || a.status === 'unknown')],
+    ];
+    for (const [label, list] of groups) {
+      if (!list.length) continue;
+      const head = document.createElement('div');
+      head.className = 'group-label';
+      const left = document.createElement('span'); left.textContent = label;
+      const right = document.createElement('span'); right.textContent = String(list.length);
+      head.append(left, right);
+      root.appendChild(head);
+      for (const agent of list) {
+        const row = document.createElement('div');
+        row.className = 'agent-row' + (agent.name === selectedAgent ? ' active' : '');
+        row.setAttribute('role', 'button');
+        row.setAttribute('aria-label', `Agent ${agent.name}`);
+        row.onclick = () => selectAgent(agent.name);
+        const avatar = document.createElement('div');
+        avatar.className = 'avatar';
+        avatar.style.background = colorFor(agent.name);
+        avatar.textContent = agent.kind.slice(0, 2).toUpperCase();
+        const badge = document.createElement('div');
+        badge.className = 'badge';
+        badge.style.background = STATUS[agent.status].color;
+        avatar.appendChild(badge);
+        const meta = document.createElement('div');
+        meta.className = 'agent-meta';
+        const name = document.createElement('div');
+        name.className = 'agent-name';
+        name.textContent = agent.name;
+        const sub = document.createElement('div');
+        sub.className = 'agent-sub';
+        sub.textContent = `${agent.kind} · ${projectName(agent.cwd)}`;
+        meta.append(name, sub);
+        const status = document.createElement('div');
+        status.className = 'status-text';
+        status.style.color = STATUS[agent.status].color;
+        status.textContent = STATUS[agent.status].label;
+        row.append(avatar, meta, status);
+        root.appendChild(row);
+      }
+    }
+  }
+  function renderAgents() {
+    renderGroups();
+    const agent = selectedAgentObj();
+    if (!agent) return;
+    $('agentTitle').textContent = agent.name;
+    $('agentPill').textContent = STATUS[agent.status].label;
+    $('agentPill').style.color = STATUS[agent.status].color;
+    $('agentProject').textContent = `${agent.kind} · ${projectName(agent.cwd)}`;
+    $('mainHead').style.display = 'flex';
+    $('composerWrap').style.display = 'block';
+    $('input').placeholder = `Message ${agent.name}…`;
+  }
+  function showLogin() {
+    authenticated = false;
+    $('login').classList.add('show');
+  }
+  async function selectAgent(name) {
+    selectedAgent = name;
+    messages = [];
+    terminal = '';
+    view = 'chat';
+    $('tabChat').classList.add('active');
+    $('tabTerminal').classList.remove('active');
+    renderAgents();
+    renderBody();
+    await Promise.all([loadMessages(), refreshTerminal()]);
+  }
+  async function loadMessages() {
+    if (!selectedAgent) return;
+    const res = await request('messages', { agent: selectedAgent, limit: 120 });
+    if (!res.ok) { messages = []; renderBody(); return; }
+    const result = res.result || {};
+    messages = Array.isArray(result.messages) ? result.messages : [];
+    renderBody();
+  }
+  async function refreshTerminal() {
+    if (!selectedAgent) return;
+    lastTerminalRefresh = Date.now();
+    const res = await request('read', { agent: selectedAgent, lines: 140 });
+    if (!res.ok) return;
+    const result = res.result || {};
+    terminal = result.text || '';
+    if (view === 'terminal') renderBody();
+    renderOptions();
+  }
+  async function refreshSelected() {
+    await Promise.all([loadMessages(), refreshTerminal()]);
+  }
+  function parseOptions(text) {
+    const out = [];
+    for (const raw of (text || '').split(/\r?\n/)) {
+      const line = raw.replace(/[─━│┃╭╮╰╯]/g, ' ').replace(/\s+/g, ' ').trim();
+      const m = line.match(/^[❯>•*]?\s*[\[(]?\s*([1-9])\s*[\])\.:\-]?\s+(.{1,60})$/);
+      if (m && !out.some(o => o.key === m[1])) out.push({ key: m[1], label: m[2] });
+      if (out.length >= 4) break;
+    }
+    return out;
+  }
+  function renderOptions() {
+    const root = $('options');
+    root.innerHTML = '';
+    const agent = selectedAgentObj();
+    if (!agent || agent.status !== 'blocked') return;
+    const opts = parseOptions(terminal);
+    if (!opts.length) opts.push({ key:'1', label:'Yes' }, { key:'2', label:'Always' }, { key:'3', label:'No' });
+    for (let i = 0; i < opts.length; i++) {
+      const o = opts[i];
+      const btn = document.createElement('button');
+      btn.className = 'option';
+      btn.type = 'button';
+      btn.onclick = () => sendKeys([o.key]);
+      const k = document.createElement('span'); k.className = 'k'; k.textContent = o.key;
+      const t = document.createElement('span'); t.textContent = o.label + (i === 0 ? ' · Recommended' : '');
+      btn.append(k, t);
+      root.appendChild(btn);
+    }
+  }
+  async function sendKeys(keys) {
+    if (!selectedAgent) return;
+    const res = await request('send_keys', { agent: selectedAgent, keys });
+    if (!res.ok) { toast(res.error || 'Could not send'); return; }
+    toast(`Sent ${keys.join(' ')} to ${selectedAgent}`);
+    setTimeout(refreshSelected, 500);
+  }
+  function renderBody() {
+    const root = $('body');
+    root.innerHTML = '';
+    const agent = selectedAgentObj();
+    if (!agent) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = 'Select an agent on the left to read its conversation and reply.';
+      root.appendChild(d);
+      return;
+    }
+    if (view === 'terminal') {
+      const pre = document.createElement('pre');
+      pre.className = 'terminal';
+      pre.textContent = terminal || 'No terminal output yet.';
+      root.appendChild(pre);
+      return;
+    }
+    if (!messages.length) {
+      const d = document.createElement('div');
+      d.className = 'empty';
+      d.textContent = 'No local conversation messages yet. Replies you send still reach the agent through herdr.';
+      root.appendChild(d);
+      return;
+    }
+    for (const m of messages) {
+      const role = m.role === 'user' ? 'user' : 'assistant';
+      const box = document.createElement('div');
+      box.className = `msg ${role}`;
+      const roleEl = document.createElement('div');
+      roleEl.className = 'msg-role';
+      roleEl.textContent = role === 'user' ? 'You' : agent.name;
+      const text = document.createElement('div');
+      text.textContent = m.text || '';
+      box.append(roleEl, text);
+      root.appendChild(box);
+      if (m.ts) {
+        const t = document.createElement('div');
+        t.className = 'time';
+        t.textContent = String(m.ts).replace('T', ' ').slice(0, 19);
+        root.appendChild(t);
+      }
+    }
+    root.scrollTop = root.scrollHeight;
+  }
+  async function sendReply(event) {
+    event.preventDefault();
+    const input = $('input');
+    const text = input.value.trim();
+    if (!text || !selectedAgent || loading) return;
+    loading = true;
+    $('sendBtn').disabled = true;
+    const res = await request('prompt', { agent: selectedAgent, text }, 20000);
+    loading = false;
+    $('sendBtn').disabled = !input.value.trim();
+    if (!res.ok) {
+      toast(res.error || 'Could not send reply');
+      return;
+    }
+    input.value = '';
+    toast(`Sent to ${selectedAgent}`);
+    setTimeout(refreshSelected, 600);
+  }
+
+  $('hostSelect').onchange = (e) => {
+    selectedHost = e.target.value;
+    localStorage.setItem('ons_relay_host', selectedHost);
+    selectedAgent = null;
+    messages = []; terminal = '';
+    $('mainHead').style.display = 'none';
+    $('composerWrap').style.display = 'none';
+    send({ t:'subscribe', hostId:selectedHost });
+    renderHosts(); renderAgents(); renderBody(); renderOptions();
+  };
+  $('refreshBtn').onclick = () => {
+    if (selectedHost) send({ t:'subscribe', hostId:selectedHost });
+    if (selectedAgent) refreshSelected();
+  };
+  $('tabChat').onclick = () => { view = 'chat'; $('tabChat').classList.add('active'); $('tabTerminal').classList.remove('active'); renderBody(); };
+  $('tabTerminal').onclick = () => { view = 'terminal'; $('tabTerminal').classList.add('active'); $('tabChat').classList.remove('active'); renderBody(); refreshTerminal(); };
+  $('focusBtn').onclick = async () => {
+    if (!selectedAgent) return;
+    const res = await request('focus', { agent: selectedAgent });
+    if (!res.ok) toast(res.error || 'Focus failed'); else toast('Focused agent terminal');
+  };
+  $('form').onsubmit = sendReply;
+  $('input').oninput = () => { $('sendBtn').disabled = !$('input').value.trim() || loading; };
+  $('loginForm').onsubmit = (e) => {
+    e.preventDefault();
+    token = $('tokenInput').value.trim();
+    if (!token) return;
+    localStorage.setItem('ons_relay_token', token);
+    $('login').classList.remove('show');
+    if (ws) { try { ws.close(); } catch {} ws = null; }
+    connect();
+  };
+
+  $('hint').textContent = 'Live status via relay · selectable conversation text · replies are sent through the connector to herdr / Herdr app.';
+  if (!token) authenticated = false;
+  connect();
+})();
+</script>
+</body>
+</html>
