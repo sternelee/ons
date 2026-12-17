@@ -202,9 +202,20 @@ impl One {
     }
 
     /// Reads a coding agent's own local session file (Claude Code, Codex,
-    /// or generic JSONL) into `{ ok, source, path, messages }`.
+    /// or generic JSONL) into rich chat messages: text/thinking/tool blocks,
+    /// file cards/diffs, session meta, context tokens and controls.
     pub fn session(kind: String, id: String, cwd: String, limit: u32) -> String {
         session::read_session(&kind, &id, &cwd, limit as usize).to_string()
+    }
+
+    /// Lists slash commands for an agent kind and working directory.
+    pub fn chat_commands(kind: String, cwd: String) -> String {
+        session::chat_commands(&kind, &cwd).to_string()
+    }
+
+    /// Lists project files for `@` mentions in the Chat composer.
+    pub fn project_files(cwd: String) -> String {
+        session::project_files(&cwd).to_string()
     }
 
     /// Builds a redacted Visual Recap + Next Steps from a terminal tail.

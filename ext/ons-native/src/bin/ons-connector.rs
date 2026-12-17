@@ -195,6 +195,32 @@ fn execute_action(action: &Value) -> Result<Value, String> {
             let cwd = agent_cwd(&agent);
             Ok(session::read_session(&kind, &id, &cwd, limit))
         }
+        "commands" => {
+            let agent_name = action.get("agent").and_then(Value::as_str).unwrap_or("");
+            let mut kind = action.get("kind").and_then(Value::as_str).unwrap_or("").to_owned();
+            let mut cwd = action.get("cwd").and_then(Value::as_str).unwrap_or("").to_owned();
+            if !agent_name.is_empty() {
+                if let Ok(snapshot) = herdr::snapshot() {
+                    if let Some(agent) = find_agent(&snapshot, agent_name) {
+                        if kind.is_empty() { kind = agent_kind(&agent); }
+                        if cwd.is_empty() { cwd = agent_cwd(&agent); }
+                    }
+                }
+            }
+            Ok(session::chat_commands(&kind, &cwd))
+        }
+        "files" => {
+            let agent_name = action.get("agent").and_then(Value::as_str).unwrap_or("");
+            let mut cwd = action.get("cwd").and_then(Value::as_str).unwrap_or("").to_owned();
+            if cwd.is_empty() && !agent_name.is_empty() {
+                if let Ok(snapshot) = herdr::snapshot() {
+                    if let Some(agent) = find_agent(&snapshot, agent_name) {
+                        cwd = agent_cwd(&agent);
+                    }
+                }
+            }
+            Ok(session::project_files(&cwd))
+        }
         "read" => {
             let lines = action.get("lines").and_then(Value::as_u64).unwrap_or(140) as u32;
             let pane_id = if let Some(id) = action.get("paneId").and_then(Value::as_str) {

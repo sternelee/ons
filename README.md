@@ -68,6 +68,17 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - 浏览器/手机浏览器打开 Relay 地址即可：按 Needs you / Finished / Working / Quiet 查看 Agent 状态、
     阅读 Chat 会话与 Terminal 输出、点击编号选项或输入回复，命令经 Relay → Connector → herdr / Herdr.app 执行
   - 支持 `--token` 访问密钥鉴权；生产可置于 TLS 反向代理后（浏览器自动用 wss://），Connector 可用 `wss://`
+- **会话内容与 CLI/Chat 表现（借鉴 `herdr-over9k` 的 `chat.py` / Chat 视图）**：
+  - 会话解析不再只是 `role + text`：Claude Code 的 `thinking`、`text`、`tool_use`、`tool_result`、
+    排队消息 `queued_command`、slash command 包装、`compact_boundary`、`permission-mode`、`ai-title`、
+    `gitBranch`、`model`/`usage` context、`/model` `/effort` 本地输出都会解析成统一结构
+  - 工具调用转为自然语言行（`Read main.js`、`Edited app.tsx`、`Ran a command`、`Searched for “…”`），
+    带可展开的 detail / body / result / error / pending 和文件卡片（Markdown/代码/diff 红绿行）
+  - `CLI | Chat` 切换：Chat 右侧用户气泡、Markdown 回复（标题/列表/引用/行内代码/代码块）、
+    折叠 `Thought`、`N steps · 最新步骤` 折叠工具组、文件卡片、Copy、底部工作状态行
+  - Composer：`/` 斜杠命令菜单（内置 + `~/.claude/commands` + 项目命令 + skills/plugins）、
+    `@` 项目文件菜单（`git ls-files` / walk 回退）、模型/effort/mode 标签与切换菜单、
+    context 用量、cache 剩余时间、cwd/branch；远程 Relay 同样支持 `commands` / `files`
 - **多端 Relay 客户端（原生 App 端）**：
   - Machines 页面新增 `Remote Relay · Web & Mobile client` 卡片：填写 Relay URL / Access Key 即可连接，
     支持多 host 切换、自动重连、离线状态提示

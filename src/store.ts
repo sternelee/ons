@@ -12,11 +12,15 @@ import {
   parseJson,
   parseOptions,
   projectName,
+  readScreen,
   threadTitle,
   type Agent,
   type AppInfo,
   type Bot,
+  type ChatCommand,
+  type ChatControls,
   type ChatMessage,
+  type ChatMeta,
   type HistoryEntry,
   type LlmConfig,
   type PendingSend,
@@ -109,6 +113,35 @@ const DEMO_CHAT: Record<string, ChatMessage[]> = {
     {
       role: "assistant",
       text: "I'll add the stripe dependency and create a checkout route. I need approval to run npm install stripe first.",
+      blocks: [
+        { kind: "thinking", text: "Check package.json first, then add the dependency and wire the checkout route." },
+        { kind: "text", text: "I'll add the stripe dependency and create a checkout route. I need approval to run npm install stripe first." },
+        {
+          kind: "tool",
+          name: "Read",
+          title: "Read package.json",
+          detail: "/Users/you/code/stripe-checkout/package.json",
+          result: "{\n  \"dependencies\": {\n    \"next\": \"15.0.0\"\n  }\n}",
+          pending: false,
+        },
+        {
+          kind: "tool",
+          name: "Edit",
+          title: "Edited package.json",
+          detail: "/Users/you/code/stripe-checkout/package.json",
+          body: "- \"next\": \"15.0.0\"\n+ \"next\": \"15.0.0\",\n+ \"stripe\": \"^18.0.0\"",
+          result: "Applied 1 edit",
+          pending: false,
+          file: {
+            path: "/Users/you/code/stripe-checkout/package.json",
+            name: "package.json",
+            kind: "code",
+            lang: "json",
+            lines: 4,
+            diff: "- \"next\": \"15.0.0\"\n+ \"next\": \"15.0.0\",\n+ \"stripe\": \"^18.0.0\"",
+          },
+        },
+      ],
     },
   ],
   "demo-codex": [
@@ -211,6 +244,11 @@ export interface OneStore {
   demo: Signal<boolean>;
   loadingChat: Signal<boolean>;
   chatSource: Signal<string>;
+  chatMeta: Signal<ChatMeta | null>;
+  chatContext: Signal<number>;
+  chatControls: Signal<ChatControls | null>;
+  chatCommands: Signal<ChatCommand[]>;
+  chatFiles: Signal<string[]>;
   sidebarOpen: Signal<boolean>;
   memoryText: Signal<string>;
   memoryPath: Signal<string>;
@@ -297,6 +335,9 @@ export interface OneStore {
   connectRelay: (url?: string, token?: string) => void;
   disconnectRelay: () => void;
   selectRelayHost: (hostId: string) => void;
+  ensureChatExtras: (agent: Agent) => void;
+  sendChatControl: (command: string) => void;
+  cycleChatMode: (label: string) => void;
 }
 
 export function createStore(): OneStore {
@@ -328,6 +369,11 @@ export function createStore(): OneStore {
   const demo = signal(false);
   const loadingChat = signal(false);
   const chatSource = signal("");
+  const chatMeta = signal<ChatMeta | null>(null);
+  const chatContext = signal(0);
+  const chatControls = signal<ChatControls | null>(null);
+  const chatCommands = signal<ChatCommand[]>([]);
+  const chatFiles = signal<string[]>([]);
   const sidebarOpen = signal(true);
   const memoryText = signal("");
   const memoryPath = signal("");
@@ -384,6 +430,7 @@ export function createStore(): OneStore {
   let pendingId = 0;
   let started = false;
   let lastInboxKey = "";
+  let chatExtrasKey = "";
 
   const showToast = (text: string) => {
     toast.set(text);
@@ -631,6 +678,18 @@ export function createStore(): OneStore {
     options.set(agent.status === "blocked" ? parseOptions(DEMO_TAIL[agent.name] ?? "") : []);
     recap.set(state().recaps[agent.name] ?? DEMO_RECAPS[agent.name] ?? null);
     chatSource.set("demo session file");
+    chatMeta.set({
+      model: "Opus 5.5",
+      effort: "high",
+      mode: "Manual",
+      branch: "main",
+      cwd: agent.cwd,
+      context: 18400,
+    });
+    chatContext.set(18400);
+    chatControls.set(null);
+    chatCommands.set([]);
+    chatFiles.set([]);
   };
 
   const refreshDetail = (name: string, includeMessages: boolean) => {
@@ -648,9 +707,15 @@ export function createStore(): OneStore {
           if (msg.ok) {
             const result = msg.result || {};
             messages.set(Array.isArray(result.messages) ? result.messages : []);
+            chatMeta.set(result.meta ?? null);
+            chatContext.set(typeof result.context === "number" ? result.context : 0);
+            chatControls.set(result.controls ?? null);
             chatSource.set(result.path || result.source || "relay session");
           } else {
             messages.set([]);
+            chatMeta.set(null);
+            chatContext.set(0);
+            chatControls.set(null);
             chatSource.set("");
           }
         });
@@ -673,11 +738,22 @@ export function createStore(): OneStore {
     }
     if (includeMessages) {
       loadingChat.set(true);
-      const session = parseJson<{ ok: boolean; source?: string; path?: string; messages?: ChatMessage[] }>(
+      const session = parseJson<{
+        ok: boolean;
+        source?: string;
+        path?: string;
+        messages?: ChatMessage[];
+        meta?: ChatMeta | null;
+        controls?: ChatControls | null;
+        context?: number;
+      }>(
         One.session(agent.sessionKind, agent.sessionId, agent.cwd, 120),
         { ok: false, messages: [] },
       );
       messages.set(session.messages ?? []);
+      chatMeta.set(session.meta ?? null);
+      chatContext.set(typeof session.context === "number" ? session.context : 0);
+      chatControls.set(session.controls ?? null);
       chatSource.set(session.path ?? session.source ?? "");
       loadingChat.set(false);
     }
@@ -899,6 +975,110 @@ export function createStore(): OneStore {
     }
     const res = parseJson<{ ok: boolean; error?: string }>(One.focusAgent(agent.name), { ok: false, error: "bad response" });
     showToast(res.ok ? `Focused ${agent.name} in herdr` : `Focus failed: ${res.error ?? "unknown error"}`);
+  };
+
+  const sendChatControl = (command: string) => {
+    const cur = selected();
+    if (!cur) return;
+    const agent = agents().find((a) => a.name === cur);
+    if (!agent) return;
+    if (agent.name.startsWith("demo-")) {
+      showToast("Demo agents are not attached to a terminal");
+      return;
+    }
+    if (relayActive()) {
+      sendRelayCommand({ action: "prompt", agent: agent.name, text: command }, (msg) => {
+        if (!msg.ok) showToast(`Could not send: ${msg.error ?? "unknown error"}`);
+        else {
+          showToast(`Sent ${command}`);
+          setTimeout(() => {
+            if (selected() === agent.name) refreshDetail(agent.name, false);
+          }, 600);
+        }
+      });
+      return;
+    }
+    const res = parseJson<{ ok: boolean; error?: string }>(One.sendPrompt(agent.name, command), { ok: false, error: "bad response" });
+    if (!res.ok) {
+      showToast(`Could not send: ${res.error ?? "unknown error"}`);
+      return;
+    }
+    showToast(`Sent ${command}`);
+    setTimeout(() => {
+      if (selected() === agent.name) refreshDetail(agent.name, false);
+    }, 600);
+  };
+
+  const cycleChatMode = (label: string) => {
+    const cur = selected();
+    if (!cur) return;
+    const agent = agents().find((a) => a.name === cur);
+    if (!agent || agent.name.startsWith("demo-")) return;
+    const opts = chatControls()?.mode?.options ?? [
+      { value: "manual", label: "Manual" },
+      { value: "acceptEdits", label: "Accept edits" },
+      { value: "plan", label: "Plan" },
+      { value: "auto", label: "Auto" },
+    ];
+    const screenMode = readScreen(terminal()).mode;
+    const current = screenMode ?? chatMeta()?.mode ?? "Manual";
+    const from = Math.max(0, opts.findIndex((o) => o.label.toLowerCase() === current.toLowerCase()));
+    const target = opts.findIndex((o) => o.label.toLowerCase() === label.toLowerCase());
+    if (target < 0) return;
+    const steps = (target - from + opts.length) % opts.length;
+    if (steps === 0) {
+      showToast(`Mode is already ${label}`);
+      return;
+    }
+    const keys = Array.from({ length: steps }, () => "shift+tab");
+    if (relayActive()) {
+      sendRelayCommand({ action: "send_keys", agent: agent.name, keys }, (msg) => {
+        if (!msg.ok) showToast(`Could not switch mode: ${msg.error ?? "unknown error"}`);
+        else {
+          showToast(`Mode → ${label}`);
+          setTimeout(() => {
+            if (selected() === agent.name) refreshDetail(agent.name, false);
+          }, 700);
+        }
+      });
+    } else {
+      const res = parseJson<{ ok: boolean; error?: string }>(One.sendKeys(agent.name, JSON.stringify(keys)), { ok: false, error: "bad response" });
+      if (!res.ok) showToast(`Could not switch mode: ${res.error ?? "unknown error"}`);
+      else {
+        showToast(`Mode → ${label}`);
+        setTimeout(() => {
+          if (selected() === agent.name) refreshDetail(agent.name, false);
+        }, 700);
+      }
+    }
+  };
+
+  const ensureChatExtras = (agent: Agent) => {
+    const key = `${relayHostId() ?? "local"}|${agent.name}|${agent.kind}|${agent.cwd}`;
+    if (chatExtrasKey === key) return;
+    chatExtrasKey = key;
+    chatCommands.set([]);
+    chatFiles.set([]);
+    if (agent.name.startsWith("demo-")) return;
+    if (relayActive()) {
+      sendRelayCommand({ action: "commands", agent: agent.name, kind: agent.kind, cwd: agent.cwd }, (msg) => {
+        if (chatExtrasKey === key && msg.ok) chatCommands.set(msg.result?.commands ?? []);
+      });
+      sendRelayCommand({ action: "files", agent: agent.name, cwd: agent.cwd }, (msg) => {
+        if (chatExtrasKey === key && msg.ok) chatFiles.set(msg.result?.files ?? []);
+      });
+      return;
+    }
+    const commands = parseJson<{ ok: boolean; commands?: ChatCommand[] }>(
+      One.chatCommands(agent.kind, agent.cwd),
+      { ok: false, commands: [] },
+    );
+    if (chatExtrasKey === key) chatCommands.set(commands.commands ?? []);
+    const files = parseJson<{ ok: boolean; files?: string[] }>(
+      One.projectFiles(agent.cwd),
+      { ok: false, files: [] },
+    );
+    if (chatExtrasKey === key) chatFiles.set(files.files ?? []);
   };
 
   const nextStep = (text: string) => {
@@ -1584,6 +1764,7 @@ export function createStore(): OneStore {
       relaySocket = null;
     }
     relayPending.clear();
+    chatExtrasKey = "";
     relayAutoReconnect = true;
     relayState.set("connecting");
     relayError.set(null);
@@ -1644,6 +1825,7 @@ export function createStore(): OneStore {
       relaySocket = null;
     }
     relayPending.clear();
+    chatExtrasKey = "";
     relayState.set("off");
     relayError.set(null);
     relayHosts.set([]);
@@ -1658,6 +1840,7 @@ export function createStore(): OneStore {
   };
 
   const selectRelayHost = (hostId: string) => {
+    chatExtrasKey = "";
     relayHostId.set(hostId);
     persistRelayHost(hostId);
     sendRelayRaw({ t: "subscribe", hostId });
@@ -1746,6 +1929,11 @@ export function createStore(): OneStore {
     demo,
     loadingChat,
     chatSource,
+    chatMeta,
+    chatContext,
+    chatControls,
+    chatCommands,
+    chatFiles,
     sidebarOpen,
     memoryText,
     memoryPath,
@@ -1832,5 +2020,8 @@ export function createStore(): OneStore {
     connectRelay,
     disconnectRelay,
     selectRelayHost,
+    ensureChatExtras,
+    sendChatControl,
+    cycleChatMode,
   };
 }

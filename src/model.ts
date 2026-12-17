@@ -138,10 +138,130 @@ export interface RouteDecision {
   error?: string | null;
 }
 
+export interface ChatFileCard {
+  path: string;
+  name: string;
+  kind?: "markdown" | "html" | "image" | "code" | "text" | string;
+  lang?: string;
+  ext?: string;
+  lines?: number | null;
+  text?: string | null;
+  diff?: string | null;
+}
+
+export interface ChatLinkCard {
+  url?: string | null;
+  title?: string | null;
+  about?: string | null;
+}
+
+export interface ChatTextBlock {
+  kind: "text";
+  text: string;
+}
+
+export interface ChatNoteBlock {
+  kind: "note";
+  text: string;
+}
+
+export interface ChatThinkingBlock {
+  kind: "thinking";
+  text: string;
+}
+
+export interface ChatToolBlock {
+  kind: "tool";
+  id?: string;
+  name: string;
+  title: string;
+  detail?: string;
+  body?: string;
+  result?: string;
+  error?: boolean;
+  pending?: boolean;
+  file?: ChatFileCard | null;
+  link?: ChatLinkCard | null;
+  plan?: string | null;
+}
+
+export type ChatBlock = ChatTextBlock | ChatNoteBlock | ChatThinkingBlock | ChatToolBlock;
+
 export interface ChatMessage {
   role: "user" | "assistant" | "system";
   text: string;
   ts?: string | null;
+  at?: string | null;
+  done?: string | null;
+  blocks?: ChatBlock[];
+  files?: ChatFileCard[];
+  pending?: boolean;
+  queued?: boolean;
+}
+
+export interface ChatMeta {
+  model?: string | null;
+  model_id?: string | null;
+  effort?: string | null;
+  mode?: string | null;
+  branch?: string | null;
+  cwd?: string | null;
+  version?: string | null;
+  title?: string | null;
+  cache_at?: string | null;
+  cache_ttl_secs?: number | null;
+  context?: number;
+}
+
+export interface ChatControlOption {
+  value: string;
+  label: string;
+  description?: string;
+  more?: boolean;
+}
+
+export interface ChatControl {
+  send?: string;
+  keys?: string[];
+  options?: ChatControlOption[];
+  default?: boolean;
+}
+
+export interface ChatControls {
+  model?: ChatControl;
+  effort?: ChatControl;
+  mode?: ChatControl;
+}
+
+export interface ChatCommand {
+  name: string;
+  description: string;
+  source: string;
+}
+
+export interface ScreenChoice {
+  key?: string | null;
+  label: string;
+  picked: boolean;
+}
+
+export interface ScreenAsk {
+  question: string[];
+  choices: ScreenChoice[];
+  picked: number;
+}
+
+export interface ScreenState {
+  live: string;
+  ask: ScreenAsk | null;
+  mode: string | null;
+  tip: string | null;
+  draft: string | null;
+  model: string | null;
+  effort: string | null;
+  ultracode: boolean | null;
+  hint: string | null;
+  lines: string[];
 }
 
 export interface QuickOption {
@@ -433,4 +553,154 @@ export interface RelayHost {
   online: boolean;
   lastSeen?: number;
   snapshot?: unknown;
+}
+
+
+const SCREEN_RULE = /^[\s─━═—-]{12,}$/;
+
+/** Reads the live bottom of a terminal (working line, question, mode, hint). */
+export function readScreen(text: string): ScreenState {
+  const raw = (text ?? "").replace(/\s+$/, "");
+  const lines = raw.split("\n").map((l) => l.replace(/\s+$/, "").replace(/^\s*[│┃]\s?|\s?[│┃]\s*$/g, ""));
+  let live = "";
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const l = lines[i];
+    if (/\(\s*(?:\d+h\s*)?(?:\d+m\s*)?\d+s\s*[·•)]/.test(l)) {
+      live = l.trim().replace(/^\s*\S\s+/, "");
+      break;
+    }
+  }
+  if (!live) {
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const l = lines[i];
+      if (/esc to interrupt/.test(l) && !/mode|⏵|▸▸|shift\+tab/i.test(l)) {
+        live = l.trim().replace(/^\s*\S\s+/, "");
+        break;
+      }
+    }
+  }
+  if (!live) {
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const l = lines[i];
+      if (/^\s*[·✢✳✶✻✽*]\s+\S.*(…|\.\.\.|finish)/.test(l)) {
+        live = l.trim().replace(/^\s*\S\s+/, "");
+        break;
+      }
+    }
+  }
+
+  const tail = lines.slice(-40);
+  let ask: ScreenAsk | null = null;
+  let at = -1;
+  for (let i = 0; i < tail.length; i += 1) {
+    if (/^\s*[❯›>]\s+\S/.test(tail[i])) at = i;
+  }
+  if (at >= 0) {
+    let a = at;
+    let b = at;
+    while (a > 0 && !SCREEN_RULE.test(tail[a - 1])) a -= 1;
+    while (b < tail.length - 1 && !SCREEN_RULE.test(tail[b + 1])) b += 1;
+    const block = tail.slice(a, b + 1);
+    const picked = at - a;
+    const numbered = block.some((l) => /^\s*[❯›>]?\s*\d+[.)]\s+\S/.test(l));
+    const col = block[picked].search(/[❯›>]/) + 2;
+    const lined = (l: string) => l.search(/\S/) === col || /^\s*[❯›>]\s/.test(l);
+    let lo = picked;
+    let hi = picked;
+    if (!numbered) {
+      while (lo > 0 && lined(block[lo - 1])) lo -= 1;
+      while (hi < block.length - 1 && lined(block[hi + 1])) hi += 1;
+    }
+    const choices: ScreenChoice[] = [];
+    const choiceIndexes = new Set<number>();
+    block.forEach((l, i) => {
+      const m = /^\s*([❯›>])?\s*(?:(\d+)[.)]\s+)?(.*\S)/.exec(l);
+      const isChoice = m && (numbered ? Boolean(m[2]) : i >= lo && i <= hi);
+      if (isChoice && m) {
+        choices.push({ line: i, key: m[2] ?? null, label: m[3], picked: Boolean(m[1]) } as ScreenChoice & { line: number });
+        choiceIndexes.add(i);
+      }
+    });
+    const question = block.filter((_, i) => !choiceIndexes.has(i)).map((l) => l.trim()).filter(Boolean);
+    ask = { question, choices, picked: choices.findIndex((c) => c.picked) };
+  }
+
+  let mode: string | null = null;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const m = /^\s*[^\w\s]{1,2}\s+([a-z][a-z ]*?)\s+on\b/i.exec(lines[i]);
+    if (m) {
+      mode = m[1].replace(/\s+mode$/i, "").replace(/^./, (c) => c.toUpperCase());
+      break;
+    }
+  }
+
+  let tip: string | null = null;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (/^\s*(?:[⎿└※]\s*)?Tip:\s/.test(lines[i])) {
+      const parts = [lines[i].replace(/^\s*(?:[⎿└※]\s*)?Tip:\s*/, "")];
+      const pad = lines[i].search(/Tip:/);
+      for (let k = i + 1; k < lines.length && lines[k].trim() && !SCREEN_RULE.test(lines[k]) && lines[k].search(/\S/) >= pad; k += 1) {
+        parts.push(lines[k].trim());
+      }
+      tip = parts.join(" ").trim();
+      break;
+    }
+  }
+
+  let model: string | null = null;
+  let effort: string | null = null;
+  let ultracode: boolean | null = null;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const eff = /\b(low|medium|high|xhigh|max|auto)\s+·\s+(?:(ultracode)\s+·\s+)?\/effort\b/.exec(lines[i]);
+    if (eff) {
+      if (!effort) effort = eff[1];
+      if (ultracode === null) ultracode = Boolean(eff[2]);
+      break;
+    }
+  }
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const status = /^\s*([A-Z][A-Za-z]+ \d+(?:\.\d+)?(?: \(1M\))?)\s+·\s+(low|medium|high|xhigh|max)\b/.exec(lines[i]);
+    if (status) {
+      model = status[1];
+      if (!effort) effort = status[2];
+      break;
+    }
+  }
+
+  let draft: string | null = null;
+  const rules = lines.map((l, i) => (SCREEN_RULE.test(l) ? i : -1)).filter((i) => i >= 0);
+  if (rules.length >= 2) {
+    const box = lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1]);
+    if (box.length && /^\s*[❯>]\s?/.test(box[0])) {
+      const text = [box[0].replace(/^\s*[❯>]\s?/, ""), ...box.slice(1).map((l) => l.replace(/^ {2}/, ""))].join("\n").replace(/\s+$/, "");
+      draft = /^Try "|^Press up to edit queued messages/.test(text) ? "" : text;
+    }
+  }
+  let hint: string | null = null;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const m = /^\s*[❯>]\s+Try\s+"(.+)"\s*$/.exec(lines[i]);
+    if (m) {
+      hint = m[1];
+      break;
+    }
+  }
+  return {
+    live,
+    ask,
+    mode,
+    tip,
+    draft,
+    model,
+    effort,
+    ultracode,
+    hint,
+    lines: lines.slice(-60),
+  };
+}
+
+export function formatTokenCount(n: number): string {
+  if (!n || n <= 0) return "";
+  if (n < 1000) return String(n);
+  if (n < 1000000) return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`;
+  return `${(n / 1000000).toFixed(1)}M`;
 }

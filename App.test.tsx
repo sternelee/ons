@@ -174,6 +174,9 @@ test("One-style conversation view: message block, recap card and next steps", as
   await app.press("Agent demo-claude");
   const chat = app.texts().join("\n");
   expect(chat).toContain("I'll add the stripe dependency");
+  expect(chat).toContain("Thought");
+  expect(chat).toContain("2 steps");
+  expect(chat).toContain("Edited package.json");
   expect(chat).toContain("Next steps");
   expect(chat).toContain("Focus terminal");
   expect(chat).toContain("Back to Inbox");
@@ -191,4 +194,24 @@ test("multi-device: Machines exposes the native Remote Relay client", async () =
   expect(screen).toContain("Connect relay");
   await app.press("Connect relay");
   expect(app.texts().join("\n")).toContain("Relay URL is required");
+});
+
+test("rich chat: CLI/Chat switch, tool steps and composer metadata", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+  await app.press("Agent demo-claude");
+  const chat = app.texts().join("\n");
+  expect(chat).toContain("CLI");
+  expect(chat).toContain("Chat");
+  expect(chat).toContain("Opus 5.5");
+  expect(chat).toContain("high");
+  expect(chat).toContain("Manual");
+  expect(chat).toContain("context 18k");
+  await app.press("Terminal view");
+  expect(app.texts().join("\n")).toContain("Allow npm install stripe?");
+  await app.press("Chat view");
+  expect(app.texts().join("\n")).toContain("I'll add the stripe dependency");
 });

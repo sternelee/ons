@@ -309,3 +309,35 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   远程模式下头部显示 `relay · <host> · N agents`；Machines 页面经由 Agents 顶部入口进入。
 - **验证**：NSH headless 测试覆盖 Relay 卡片；使用真实 `ons-relay + ons-connector` 与 `network: "live"`
   的临时测试确认原生端可连上 Relay 并看到远程主机 `Local Smoke` 及 `nanoterm-93` 等远程 Agent。
+
+
+## 11. 会话内容与 CLI/Chat（借鉴 herdr-over9k）
+
+参考 `herdr-over9k` 的 `over9k-chat/chat.py`、`main.js` 与 `prompts.py`，将 One 的会话解析和呈现
+从“终端 ANSI 抓取 + 平面消息”升级为“结构化会话 + 富 Chat”：
+
+- **Rich session**（`ext/ons-native/src/session.rs`）：
+  - 统一输出 `{ ok, source, harness, path, size, earlier, context, meta, controls, messages }`；
+  - 消息保留兼容字段 `role/text/ts`，并新增 `blocks`：`text` / `thinking` / `note` / `tool`；
+  - Claude Code：跳过 sidechain/isMeta/synthetic，把 `tool_result` 回填到对应 tool block 的
+    `result/error/pending`，支持 `queued_command`、`<command-name>` slash 包装、`<hc>` 去掉包装、
+    `compact_boundary`、`permission-mode`、`ai-title`、`gitBranch`、`model`、`usage` context、
+    `/model` `/effort` 输出更新元数据；
+  - 工具自然语言化与文件卡片：Bash/Read/Edit/MultiEdit/Write/Grep/Glob/WebFetch/WebSearch/
+    Agent/Task/TodoWrite/ExitPlanMode/AskUserQuestion/Skill/ToolSearch/SendUserFile/mcp__*，
+    文件卡片包含 path/name/kind/lang/lines/text/diff；
+  - `meta` 包含 model/model_id/effort/mode/branch/cwd/version/title/cache_at/cache_ttl_secs/context；
+    `controls` 提供模型（优先读取 Claude model catalog）、effort、mode（Shift+Tab 循环）；
+  - Codex 也支持文本、reasoning、function_call/function_call_output 工具块与模型/cwd 元数据；
+  - 新增 `chat_commands(kind, cwd)`（内置命令 + 项目/个人 commands + skills + plugins）与
+    `project_files(cwd)`（git ls-files，回退 walk）；Connector 增加 `commands`/`files` 远程动作。
+- **CLI | Chat UI**（`src/ChatView.tsx`、`src/AgentView.tsx`）：
+  - 用户消息右对齐气泡，assistant 回复按 Markdown 渲染（标题、列表、有序列表、引用、粗体、
+    行内代码、fenced code），整段 parent `View selectable` 保持可复制；
+  - `Thought` 折叠、连续工具调用合并为 `N steps · 最新步骤` 折叠组，文件卡片展示 diff 红绿行与代码；
+  - 底部解析终端工作行（`✻ Thinking… (2m 5s · ↓ tokens)`、Tip 行）显示 WorkingRow；
+  - Composer 展示 model/effort/mode 可点击标签菜单、context token、cache 倒计时、cwd/branch；
+    `/` 命令与 `@` 文件补全菜单；模型/effort 直接发送 `/model {}` `/effort {}`，mode 按选项差
+    发送对应次数 Shift+Tab，并可通过 Relay 远程执行。
+- **验证**：Rust 单测覆盖 rich Claude 工具/思考/结果/context、Edit diff 文件卡片、命令与项目文件；
+  `nsh test` 覆盖 CLI/Chat 切换、工具步骤折叠、文件卡片、模型/context 元数据与原有 One 对话体验。
