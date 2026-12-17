@@ -153,7 +153,18 @@ ext/ons-native/
 7. Router 面板由 `⌘⇧R` 或按钮打开：`One.routeIntent(intent, context)` 将脱敏后的意图与每个
    Agent 的状态/cwd/终端尾部（每台最多 600 字符）交给模型或本地规则，只返回一次
    `send / new_agent / ignore` 决策；Dispatch 进入 1.5s 撤回缓冲后由 herdr 派发，
-   `new_agent` 通过 `One.freePane()` 找到空闲 pane 并 `One.startAgent()`。
+   `new_agent` 通过 `One.freePane()` 找到空闲 pane 并 `One.startAgent()`；
+8. M3 原生体验：
+   - `One.startHotkey()` 启动后台 CGEventTap 监听 flagsChanged，两次 Option 按下间隔 <=380ms
+     推入 `hotkey_double_option` 事件；UI 每 500ms `One.pollPlatformEvents()` 收到后打开 Router；
+   - `One.platformStatus()` 返回 Accessibility / Screen Recording / hotkey / STT 状态；
+     `One.openPermissionSettings(kind)` 打开对应 System Settings 隐私面板；
+   - `One.captureRegion()` 调用 `screencapture -i -x` 框选截图到 `captures/point-<ts>.png`，
+     Router 面板显示本地预览并作为 Point at it 上下文；
+   - `One.sttPrepare()` 首次按需用 `swiftc` 编译 `~/.config/nsh-one/bin/ons-stt`，
+     `One.speechListen(5)` 录音并用 macOS Speech 本地转写后写入 Router 输入框；
+   - 独立 `<Window id="edge" kind="overlay" level="floating" transparent taskbar={false}>`
+     渲染 `EdgeBar`，按显示器可见区域贴在屏幕右侧，颜色圆点与主窗口同步，点击可选中并聚焦主窗口。
 
 ## 6. 里程碑完成情况
 
@@ -161,19 +172,22 @@ ext/ons-native/
 | --- | --- | --- |
 | **M1 核心底座** | herdr 客户端（snapshot/subscribe/send_keys/prompt/pane.read）、本地会话解析、持久化、键盘 Inbox、双视图、Edge Toolbar | **已完成并测试**（含 mock 无关的真实 herdr 联调与本机 headless UI 测试） |
 | **M2 智能路由与 Recap** | 本地脱敏器、Recap 引擎、Next Steps、BYOK LLM 客户端与路由 | **已完成**：支持 OpenAI / Anthropic / OpenRouter / 本地 `claude -p`；API Key 存 `~/.config/nsh-one/llm.json`（0600，不回传 UI）；结构化 AI Recap + 本地 fallback；Router 面板一次派发并带 receipt；密钥脱敏与上下文上限贯穿全部出站 Prompt |
-| **M3 macOS 原生体验** | 全局双击 ⌥⌥、边缘置顶浮窗、框选截图 Point at it、本地 STT | **未开始**：需 macOS 平台层 Rust/ObjC 扩展与权限申请，当前用窗口内快捷键与 Edge Rail 演示 |
+| **M3 macOS 原生体验** | 全局双击 ⌥⌥、边缘置顶浮窗、框选截图 Point at it、本地 STT | **已完成**：CGEventTap 监听双击 Option；NSH overlay 独立浮窗（置顶/透明/无任务栏）；`screencapture -i` 框选截图；内嵌 Swift Speech + AVAudioEngine 本地识别；权限探测与系统设置深链 + 设置页状态面板 |
 | **M4 跨端与自托管 Remote** | 设备双密钥 + AES-256-GCM E2EE、Linux 出站 `ons-connector`、iOS 伴侣端 | **架构与安全规则已文档化**；尚未实现网络传输/配对协议与移动端打包 |
 
 ## 7. 验证结果
 
 ```sh
 nsh check   # Rust 声明生成 + TSX 类型检查通过
-nsh test    # Rust 14 个单测 + NSH headless UI 3 个流程 = 17 passed
+nsh test    # Rust 16 个单测 + NSH headless UI 4 个流程 = 20 passed
+swiftc -O -o /tmp/ons-stt ext/ons-native/swift/ons-stt.swift && /tmp/ons-stt --check
 ```
 
 已验证行为：herdr 实时连接与版本/协议读取、Inbox 队列与选项解析、
 `1` 触发 1.5s 撤回缓冲、`Esc` 取消发送、`J` 切换 Done 卡片、`E` 归档、
 Visual Recap/Next Steps 展示、`!` shell 二次确认、Settings 诊断面板、状态持久化、
-BYOK 设置界面（不泄露 Key）、Router 意图路由（本地规则）与一次派发 / 撤销流程。
+BYOK 设置界面（不泄露 Key）、Router 意图路由（本地规则）与一次派发 / 撤销流程、
+M3 权限设置页（Accessibility / Screen Recording / Speech / Microphone）、Edge HUD 悬浮窗口、
+Point at it 与 Voice 控件、Swift STT 助手 `--check` 编译与运行。
 
-> 开发进度（2026）：M1 基线已提交；M2（BYOK LLM / AI Recap / Router）已完成并提交；下一步 M3。
+> 开发进度（2026）：M1、M2、M3 已完成并提交；M3 需要用户授予 Accessibility（⌥⌥）、Screen Recording（Point at it）、Microphone + Speech Recognition（Voice）权限；下一步 M4。

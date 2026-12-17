@@ -18,12 +18,14 @@ import {
   type HistoryEntry,
   type LlmConfig,
   type PendingSend,
+  type PlatformInfo,
   type PersistedState,
   type QuickOption,
   type RawAgent,
   type Recap,
   type RouteDecision,
   type SnapshotEnvelope,
+  type SpeechStatus,
 } from "./model";
 
 const DEMO_AGENTS: Agent[] = [
@@ -197,6 +199,11 @@ export interface OneStore {
   routerResult: Signal<RouteDecision | null>;
   routerBusy: Signal<boolean>;
   routerError: Signal<string | null>;
+  platform: Signal<PlatformInfo>;
+  pointPath: Signal<string | null>;
+  captureBusy: Signal<boolean>;
+  speechBusy: Signal<boolean>;
+  voiceError: Signal<string | null>;
   agents: () => Agent[];
   allAgents: () => Agent[];
   queue: () => Agent[];
@@ -236,6 +243,12 @@ export interface OneStore {
   closeRouter: () => void;
   runRoute: () => void;
   dispatchRoute: () => void;
+  platformRefresh: (startHotkey?: boolean) => void;
+  openPermission: (kind: string) => void;
+  captureRegion: () => void;
+  speechListen: () => void;
+  prepareSpeech: () => void;
+  clearPoint: () => void;
 }
 
 export function createStore(): OneStore {
@@ -281,8 +294,24 @@ export function createStore(): OneStore {
   const routerResult = signal<RouteDecision | null>(null);
   const routerBusy = signal(false);
   const routerError = signal<string | null>(null);
+  const platform = signal<PlatformInfo>({
+    platform: "",
+    isMacos: false,
+    accessibility: false,
+    screenRecording: false,
+    hotkeyRunning: false,
+    hotkeyError: null,
+    sttCompiled: false,
+    stt: null,
+  });
+  const pointPath = signal<string | null>(null);
+  const captureBusy = signal(false);
+  const speechBusy = signal(false);
+  const voiceError = signal<string | null>(null);
 
   let interval: number | undefined;
+  let platformInterval: number | undefined;
+  let platformTick = 0;
   let toastTimer: number | undefined;
   let pendingTimer: number | undefined;
   let pendingId = 0;
@@ -883,7 +912,7 @@ export function createStore(): OneStore {
         tail: cleanTail(text, 7).slice(0, 900),
       });
     }
-    return JSON.stringify({ agents: agentsPayload });
+    return JSON.stringify({ agents: agentsPayload, pointAt: pointPath() ?? "" });
   };
 
   const openRouter = () => {
@@ -979,6 +1008,102 @@ export function createStore(): OneStore {
     }
   };
 
+  const platformRefresh = (startHotkey = false) => {
+    const raw = startHotkey ? One.startHotkey() : One.platformStatus();
+    platform.set(
+      parseJson<PlatformInfo>(raw, {
+        platform: "",
+        isMacos: false,
+        accessibility: false,
+        screenRecording: false,
+        hotkeyRunning: false,
+        hotkeyError: null,
+        sttCompiled: false,
+        stt: null,
+      }),
+    );
+  };
+
+  const openPermission = (kind: string) => {
+    const res = parseJson<{ ok: boolean; error?: string }>(One.openPermissionSettings(kind), { ok: false });
+    if (!res.ok) showToast(res.error ?? "Could not open System Settings");
+  };
+
+  const prepareSpeech = () => {
+    voiceError.set(null);
+    One.sttPrepare()
+      .then((raw) => {
+        const res = parseJson<SpeechStatus & { ok?: boolean; error?: string }>(raw, { ok: false });
+        if (!res.ok) {
+          voiceError.set(res.error ?? "Could not prepare local STT helper");
+          return;
+        }
+        platform.update((p) => ({
+          ...p,
+          sttCompiled: true,
+          sttHelper: res.helper ?? p.sttHelper,
+          stt: res,
+        }));
+        showToast(`STT helper ready · mic ${res.microphone ?? "?"} · speech ${res.speech ?? "?"}`);
+      })
+      .catch((error: unknown) => voiceError.set(String(error)));
+  };
+
+  const captureRegion = () => {
+    if (captureBusy()) return;
+    voiceError.set(null);
+    captureBusy.set(true);
+    One.captureRegion()
+      .then((raw) => {
+        const res = parseJson<{ ok: boolean; path?: string; error?: string; code?: string }>(raw, { ok: false });
+        captureBusy.set(false);
+        if (!res.ok || !res.path) {
+          voiceError.set(res.error ?? "Point at it capture failed");
+          platformRefresh(false);
+          return;
+        }
+        pointPath.set(res.path);
+        if (!routerDraft().trim()) routerDraft.set("Look at the attached screenshot and fix it");
+        openRouter();
+        showToast("Point at it captured — type or speak your intent");
+      })
+      .catch((error: unknown) => {
+        captureBusy.set(false);
+        voiceError.set(String(error));
+      });
+  };
+
+  const speechListen = () => {
+    if (speechBusy()) return;
+    voiceError.set(null);
+    speechBusy.set(true);
+    One.speechListen(5)
+      .then((raw) => {
+        const res = parseJson<{ ok: boolean; text?: string; error?: string; microphone?: string; speech?: string }>(raw, { ok: false });
+        speechBusy.set(false);
+        if (res.microphone || res.speech) {
+          platform.update((p) => ({
+            ...p,
+            stt: { ...(p.stt ?? {}), ok: res.ok, microphone: res.microphone, speech: res.speech, error: res.error ?? null },
+          }));
+        }
+        if (res.ok && (res.text ?? "").trim()) {
+          const text = (res.text ?? "").trim();
+          routerDraft.update((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+          openRouter();
+          showToast(`Voice transcribed locally: “${text}”`);
+        } else {
+          voiceError.set(res.error ?? "No speech was recognized");
+        }
+      })
+      .catch((error: unknown) => {
+        speechBusy.set(false);
+        voiceError.set(String(error));
+      });
+  };
+
+  const clearPoint = () => pointPath.set(null);
+
   const start = () => {
     if (started) return;
     started = true;
@@ -996,14 +1121,30 @@ export function createStore(): OneStore {
         arch: "",
       }),
     );
+    platformRefresh(true);
     refresh(true);
     if (screen() === "inbox") refreshInboxTail();
     interval = setInterval(() => refresh(false), 1400);
+    platformInterval = setInterval(() => {
+      const raw = One.pollPlatformEvents();
+      const res = parseJson<{ ok: boolean; events?: string[] }>(raw, { ok: false });
+      const events = res.events ?? [];
+      for (const event of events) {
+        if (event === "hotkey_double_option") {
+          openRouter();
+          showToast("Router opened by double ⌥");
+        }
+      }
+      platformTick += 1;
+      if (platformTick % 6 === 0) platformRefresh(false);
+    }, 500);
   };
 
   const stop = () => {
     if (interval !== undefined) clearInterval(interval);
+    if (platformInterval !== undefined) clearInterval(platformInterval);
     interval = undefined;
+    platformInterval = undefined;
     started = false;
   };
 
@@ -1035,6 +1176,11 @@ export function createStore(): OneStore {
     routerResult,
     routerBusy,
     routerError,
+    platform,
+    pointPath,
+    captureBusy,
+    speechBusy,
+    voiceError,
     agents,
     allAgents,
     queue,
@@ -1074,5 +1220,11 @@ export function createStore(): OneStore {
     closeRouter,
     runRoute,
     dispatchRoute,
+    platformRefresh,
+    openPermission,
+    captureRegion,
+    speechListen,
+    prepareSpeech,
+    clearPoint,
   };
 }

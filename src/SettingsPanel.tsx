@@ -185,6 +185,71 @@ function inputStyle(): object {
   };
 }
 
+function MacNativeSettings(props: { store: OneStore }) {
+  const s = props.store;
+  const p = () => s.platform();
+  const speech = () => p().stt?.speech ?? "not checked";
+  const mic = () => p().stt?.microphone ?? "not checked";
+  const granted = (v: boolean) => (v ? "#9BE7B7" : "#FFD48A");
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Label>MACOS NATIVE EXPERIENCE · M3</Label>
+        <View style={{ flex: 1 }} />
+        <Pill
+          label={p().hotkeyRunning ? "⌥⌥ LISTENING" : "⌥⌥ INACTIVE"}
+          color={p().hotkeyRunning ? "#9BE7B7" : "#FFD48A"}
+          bg="#161B25"
+        />
+      </View>
+      <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 9 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p().hotkeyRunning ? C.green : C.amber }} />
+          <Text style={{ fontSize: 11.5, color: granted(p().hotkeyRunning), flex: 1 }}>
+            Global hotkey: {p().isMacos ? (p().hotkeyRunning ? "double Option (⌥⌥) listener is running" : p().hotkeyError ?? "not running") : "macOS only"}
+          </Text>
+          <Btn label="Retry ⌥⌥ listener" small onPress={() => s.platformRefresh(true)} />
+          <Btn label="Open Accessibility settings" small onPress={() => s.openPermission("accessibility")} />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p().accessibility ? C.green : C.amber }} />
+          <Text style={{ fontSize: 11.5, color: granted(p().accessibility), flex: 1 }}>
+            Accessibility: {p().accessibility ? "granted" : "not granted — required for CGEventTap double Option"}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p().screenRecording ? C.green : C.amber }} />
+          <Text style={{ fontSize: 11.5, color: granted(p().screenRecording), flex: 1 }}>
+            Screen Recording: {p().screenRecording ? "granted — Point at it can capture a selected region" : "not granted — required for Point at it"}
+          </Text>
+          <Btn label="Open Screen Recording settings" small onPress={() => s.openPermission("screen")} />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p().sttCompiled ? C.green : C.amber }} />
+          <Text style={{ fontSize: 11.5, color: granted(p().sttCompiled), flex: 1 }}>
+            Local STT: {p().sttCompiled ? `helper compiled · mic ${mic()} · speech ${speech()}` : "helper compiles on demand with swiftc"}
+          </Text>
+          <Btn label="Prepare STT" small onPress={s.prepareSpeech} />
+          <Btn label="Open Microphone settings" small onPress={() => s.openPermission("microphone")} />
+          <Btn label="Open Speech settings" small onPress={() => s.openPermission("speech")} />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent }} />
+          <Text style={{ fontSize: 11.5, color: C.soft, flex: 1 }}>
+            Edge HUD: floating NSH overlay window (always on top, taskbar hidden, transparent) shows one coloured dot per active agent; clicking a dot selects the agent and focuses the main window.
+          </Text>
+        </View>
+        <Text style={{ fontSize: 10.5, color: C.faint, fontFamily: C.mono }}>
+          captures: {p().capturesDir || "~/.config/nsh-one/captures"} · helper: {p().sttHelper || "not compiled"}
+        </Text>
+        <If when={s.voiceError() !== null}>
+          <Text style={{ fontSize: 11, color: "#FFD48A" }}>{s.voiceError()}</Text>
+        </If>
+      </View>
+    </View>
+  );
+}
+
 export function SettingsPanel(props: { store: OneStore }) {
   const s = props.store;
   const info = () => s.info();
@@ -244,6 +309,8 @@ export function SettingsPanel(props: { store: OneStore }) {
           </View>
 
           <LlmSettings store={s} />
+
+          <MacNativeSettings store={s} />
 
           <View style={{ gap: 8 }}>
             <Label>SECURITY POSTURE</Label>

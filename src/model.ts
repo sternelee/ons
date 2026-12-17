@@ -308,3 +308,26 @@ export function timeAgo(ts: number): string {
   if (min < 60) return `${min}m`;
   return `${Math.floor(min / 60)}h`;
 }
+
+export interface SpeechStatus {
+  ok?: boolean;
+  microphone?: string;
+  speech?: string;
+  error?: string | null;
+  helper?: string;
+  compiled?: boolean;
+}
+
+export interface PlatformInfo {
+  ok?: boolean;
+  platform: string;
+  isMacos: boolean;
+  accessibility: boolean;
+  screenRecording: boolean;
+  hotkeyRunning: boolean;
+  hotkeyError?: string | null;
+  sttCompiled: boolean;
+  sttHelper?: string;
+  stt?: SpeechStatus | null;
+  capturesDir?: string;
+}

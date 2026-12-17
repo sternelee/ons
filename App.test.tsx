@@ -55,7 +55,7 @@ test("M2: shows BYOK provider settings and routes one request via the router", a
   await app.press("Enable sample inbox");
   await app.press("Close");
 
-  await app.press("Router");
+  await app.keyboard.press("mod+shift+r");
   expect(app.texts().join("\n")).toContain("ONE DISPATCH · NO AUTONOMOUS LOOP");
   await app.type("id:router-input", "Review the latest diff");
   await app.press("Route request");
@@ -68,4 +68,22 @@ test("M2: shows BYOK provider settings and routes one request via the router", a
   expect(app.texts().join("\n")).toContain("Sending routed request to demo-codex");
   await app.keyboard.press("escape");
   expect(app.texts().join("\n")).toContain("Taken back");
+});
+
+test("M3: exposes macOS permissions, edge HUD and Point at it controls", async () => {
+  const app = await open("./App.tsx");
+  await app.press("Settings");
+  const settings = app.texts().join("\n");
+  expect(settings).toContain("MACOS NATIVE EXPERIENCE · M3");
+  expect(settings).toContain("Accessibility:");
+  expect(settings).toContain("Screen Recording:");
+  expect(settings).toContain("Local STT:");
+  expect(settings).toContain("Edge HUD: floating NSH overlay window");
+  await app.press("Close");
+
+  await app.keyboard.press("mod+shift+r");
+  const router = app.texts().join("\n");
+  expect(router).toContain("Point at it · capture region");
+  expect(router).toContain("Voice · 5s");
+  expect(router).toContain("Point at it uses screencapture -i");
 });

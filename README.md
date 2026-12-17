@@ -18,6 +18,8 @@ ext/ons-native/          纯 Rust 后端（#[native_module("ons-native")]）
   src/recap.rs           1,500 字符截断 + Recap / Next Steps
   src/store.rs           ~/.config/nsh-one/state.json 原子持久化
   src/llm.rs             BYOK LLM（OpenAI/Anthropic/OpenRouter/claude CLI）+ AI Recap + Router
+  src/platform.rs        M3 macOS：CGEventTap ⌥⌥、权限探针、screencapture、STT 助手
+  swift/ons-stt.swift    内嵌 Swift Speech + AVAudioEngine 本地语音识别
 ```
 
 Rust 通过 `One` 模块向 TSX 暴露：`snapshot / refresh / readAgent / readPane / sendPrompt /
@@ -36,6 +38,12 @@ saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SO
   支持 OpenAI / Anthropic / OpenRouter / 本地 `claude -p`，未配置时使用本地规则路由。
 - **Bots**：`Make permanent` 将 Agent 固定为 Bot（Pin / 离线状态展示）。
 - **Shell 确认**：`!` 开头的消息弹出高危确认后再进入撤回缓冲。
+- **M3 macOS 原生**：
+  - 全局双击 `⌥⌥` 打开 Router（CGEventTap，需要 Accessibility 权限）
+  - 独立置顶透明 Edge HUD 悬浮窗，按屏幕右侧贴边，点击圆点切换 Agent
+  - `Point at it`：`screencapture -i` 框选屏幕区域，Router 中预览并附带意图（需要 Screen Recording 权限）
+  - `Voice · 5s`：内嵌 Swift Speech + AVAudioEngine 本地转写（首次按需 `swiftc` 编译，需 Microphone + Speech Recognition 权限）
+  - Settings → `MACOS NATIVE EXPERIENCE · M3` 查看权限状态、重试热键监听、跳转系统设置页
 - **Edge Toolbar**：右侧边缘按状态着色显示所有活跃 Agent。
 - **Sample Inbox**：Inbox 空态或 Settings 中可开启预览，体验阻塞审批与完成 Recap 流程。
 
@@ -52,5 +60,6 @@ nsh test     # Rust 单测 + NSH headless UI 测试
 - **M1**：完成（herdr 协议、本地会话解析、持久化、键盘 Inbox、双视图、Edge Rail）。
 - **M2**：已完成 — BYOK LLM（OpenAI / Anthropic / OpenRouter / Claude CLI）、结构化 AI Recap、
   Next Steps、本地 fallback、Router 面板与一次派发。API Key 仅存于 `~/.config/nsh-one/llm.json`（0600）。
-- **M3**：全局 `⌥⌥` 热键、框选截图、本地 STT 待 macOS 平台层扩展。
+- **M3**：已完成 — 全局 `⌥⌥` 热键、置顶 Edge HUD 浮窗、Point at it 框选截图、本地 STT、
+  权限探针与系统设置深链。需在系统设置中授予对应隐私权限后才能使用敏感能力。
 - **M4**：设备双密钥 / AES-256-GCM E2EE、Linux 出站 Connector、iOS 伴侣端待实现。

@@ -3,6 +3,7 @@
 
 mod herdr;
 mod llm;
+mod platform;
 mod recap;
 mod redact;
 mod session;
@@ -231,6 +232,54 @@ impl One {
                 }
             }
             Err(error) => error_json(error),
+        }
+    }
+
+    /// M3: platform permission + hotkey + STT status (macOS).
+    pub fn platform_status() -> String {
+        platform::platform_status_json()
+    }
+
+    /// M3: starts the global double-Option (⌥⌥) CGEventTap listener and
+    /// returns the refreshed platform status.
+    pub fn start_hotkey() -> String {
+        platform::start_hotkey_json()
+    }
+
+    /// M3: drains queued native events (`hotkey_double_option`).
+    pub fn poll_platform_events() -> String {
+        platform::poll_events_json()
+    }
+
+    /// M3: opens the relevant macOS Privacy & Security settings pane.
+    pub fn open_permission_settings(kind: String) -> String {
+        platform::open_permission_settings_json(&kind)
+    }
+
+    /// M3: Point at it — interactive drag-select screen capture. Blocks until
+    /// the user selects a region or cancels; runs off the UI thread.
+    pub async fn capture_region() -> String {
+        match blocking(platform::capture_region_json).await {
+            Ok(value) => value,
+            Err(error) => error_json(format!("capture task failed: {error}")),
+        }
+    }
+
+    /// M3: compiles/checks the embedded Swift Speech helper and reports
+    /// microphone + speech-recognition permission state.
+    pub async fn stt_prepare() -> String {
+        match blocking(platform::stt_check_json).await {
+            Ok(value) => value,
+            Err(error) => error_json(format!("stt check failed: {error}")),
+        }
+    }
+
+    /// M3: records from the microphone for `seconds` and transcribes locally
+    /// through the macOS Speech framework. Runs off the UI thread.
+    pub async fn speech_listen(seconds: u32) -> String {
+        match blocking(move || platform::speech_listen_json(seconds)).await {
+            Ok(value) => value,
+            Err(error) => error_json(format!("speech task failed: {error}")),
         }
     }
 

@@ -195,7 +195,7 @@ pub fn set_config(provider: String, model: String, api_key: String, base_url: St
     Ok(config_json())
 }
 
-fn run_cli(program: &str, args: &[String], timeout: Duration) -> Result<String, String> {
+pub(crate) fn run_cli(program: &str, args: &[String], timeout: Duration) -> Result<String, String> {
     let mut child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())

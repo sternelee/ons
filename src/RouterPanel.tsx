@@ -1,4 +1,4 @@
-import { Text, View, Scroll } from "nsh";
+import { Image, Text, View, Scroll } from "nsh";
 import { Input } from "nsh/base";
 import { Btn, C, Label, Pill } from "./components";
 import type { OneStore } from "./store";
@@ -91,6 +91,60 @@ export function RouterPanel(props: { store: OneStore }) {
           </View>
 
           <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <Btn
+                label={s.captureBusy() ? "Selecting region…" : "Point at it · capture region"}
+                tone="accent"
+                small
+                disabled={s.captureBusy()}
+                onPress={s.captureRegion}
+              />
+              <Btn
+                label={s.speechBusy() ? "Listening…" : "Voice · 5s"}
+                tone="accent"
+                small
+                disabled={s.speechBusy()}
+                onPress={s.speechListen}
+              />
+              <If when={s.pointPath() !== null}>
+                <Btn label="Remove screenshot" small onPress={s.clearPoint} />
+              </If>
+              <Text style={{ fontSize: 10.5, color: C.faint }}>
+                {s.platform().isMacos
+                  ? "Point at it uses screencapture -i; Voice uses macOS Speech locally."
+                  : "Point at it and local STT are macOS-only."}
+              </Text>
+            </View>
+
+            <If when={s.pointPath() !== null}>
+              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 10, borderRadius: 10, backgroundColor: "#0F1218", borderWidth: 1, borderColor: C.border }}>
+                <Image
+                  src={`file://${s.pointPath()}`}
+                  style={{ width: 180, height: 104, borderRadius: 8, backgroundColor: "#080A0E" }}
+                />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Pill label="POINT AT IT · SCREENSHOT ATTACHED" color="#A9CBFF" bg={C.accentSoft} />
+                  <Text style={{ fontSize: 10.5, color: C.muted, fontFamily: C.mono }}>
+                    {s.pointPath()}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: C.faint }}>
+                    The capture stays local. The router adds it as Point at it context.
+                  </Text>
+                </View>
+              </View>
+            </If>
+
+            <If when={s.voiceError() !== null}>
+              <View style={{ padding: 9, borderRadius: 8, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: "#5A4218", gap: 6 }}>
+                <Text style={{ fontSize: 11.5, color: "#FFD48A" }}>{s.voiceError()}</Text>
+                <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                  <Btn label="Open Screen Recording settings" small onPress={() => s.openPermission("screen")} />
+                  <Btn label="Open Microphone settings" small onPress={() => s.openPermission("microphone")} />
+                  <Btn label="Open Speech settings" small onPress={() => s.openPermission("speech")} />
+                </View>
+              </View>
+            </If>
+
             <Input
               testID="router-input"
               value={s.routerDraft()}
