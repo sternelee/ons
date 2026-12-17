@@ -1,5 +1,13 @@
 // Headless UI tests for One's inbox, undo buffer and diagnostics.
 import { expect, open, test } from "nsh/test";
+import {
+  codingAgentKindLabel,
+  edgeAgentsForStatus,
+  edgeStatusCounts,
+  latestSessionInfo,
+  type Agent,
+  type Recap,
+} from "./src/model";
 
 const openDesktop = () => open("./App.tsx", { platform: "macos", width: 1240, height: 820 });
 
@@ -84,6 +92,11 @@ test("M3: exposes macOS permissions, edge HUD and Point at it controls", async (
   expect(settings).toContain("Screen Recording:");
   expect(settings).toContain("Local STT:");
   expect(settings).toContain("Edge HUD: floating NSH overlay window");
+  const edgeWindow = app.window("edge").state();
+  expect(edgeWindow).not.toBeNull();
+  expect(edgeWindow!.visible).toBe(true);
+  expect(edgeWindow!.bounds.size.width).toBe(232);
+  expect(edgeWindow!.bounds.size.height).toBe(42);
   await app.press("Close");
 
   await app.keyboard.press("mod+shift+r");
@@ -300,4 +313,53 @@ test("full session toggle and timeline panel", async () => {
 
   await app.press("Close timeline");
   expect(app.texts().join("\n")).not.toContain("1 prompt");
+});
+
+test("edge preview helpers: coding agent kinds, status groups and latest session info", async () => {
+  const base: Agent = {
+    name: "a",
+    kind: "claude",
+    status: "blocked",
+    paneId: "w1:p1",
+    workspaceId: "w1",
+    tabId: "t1",
+    cwd: "/Users/you/code/checkout",
+    title: "Claude Code",
+    focused: false,
+    revision: 1,
+    sessionKind: "claude",
+    sessionId: "sess-claude-123456",
+  };
+  const agents: Agent[] = [
+    { ...base, name: "claude-a", status: "blocked", focused: true },
+    { ...base, name: "codex-b", kind: "codex", status: "done" },
+    { ...base, name: "pi-c", kind: "pi", status: "working" },
+    { ...base, name: "opencode-d", kind: "opencode", status: "idle" },
+  ];
+  expect(codingAgentKindLabel("claude")).toBe("Claude Code");
+  expect(codingAgentKindLabel("codex")).toBe("Codex");
+  expect(codingAgentKindLabel("opencode")).toBe("OpenCode");
+
+  const counts = edgeStatusCounts(agents);
+  expect(counts.blocked).toBe(1);
+  expect(counts.working).toBe(1);
+  expect(counts.done).toBe(1);
+  expect(counts.idle).toBe(1);
+  expect(edgeAgentsForStatus(agents, "blocked").map((a) => a.name)).toEqual(["claude-a"]);
+
+  const recap: Recap = {
+    title: "Stripe checkout",
+    summary: "Waiting for approval to install the Stripe SDK.",
+    metrics: [],
+    nextSteps: [],
+    redacted: false,
+    truncated: false,
+    chars: 10,
+  };
+  const info = latestSessionInfo(agents[0], recap);
+  expect(info.title).toBe("Stripe checkout");
+  expect(info.summary).toContain("Waiting for approval");
+  const fallback = latestSessionInfo(agents[2], null);
+  expect(fallback.title).toBe("Claude Code");
+  expect(fallback.summary).toContain("Working on the current turn");
 });

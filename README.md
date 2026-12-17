@@ -54,7 +54,8 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
 - **Shell 确认**：`!` 开头的消息弹出高危确认后再进入撤回缓冲。
 - **M3 macOS 原生**：
   - 全局双击 `⌥⌥` 打开 Router（CGEventTap，需要 Accessibility 权限）
-  - 独立置顶透明 Edge HUD 悬浮窗，按屏幕右侧贴边，点击圆点切换 Agent
+  - 独立置顶透明 Edge HUD 悬浮窗，按屏幕右侧贴边；显示状态数字计数（无圆点），hover 数字展开
+    agent 面板（Claude Code / Codex / Pi 等 kind、状态、最新会话标题与摘要），点击条目或再次点击同一数字进入会话
   - `Point at it`：`screencapture -i` 框选屏幕区域，Router 中预览并附带意图（需要 Screen Recording 权限）
   - `Voice · 5s`：内嵌 Swift Speech + AVAudioEngine 本地转写（首次按需 `swiftc` 编译，需 Microphone + Speech Recognition 权限）
   - Settings → `MACOS NATIVE EXPERIENCE · M3` 查看权限状态、重试热键监听、跳转系统设置页
@@ -116,7 +117,9 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
-- **Edge Pill / HUD**：对齐 One 的右上角悬浮 Pill（Logo + 状态圆点 + 摘要 + Inbox 入口），置顶透明无任务栏。
+- **Edge Pill / HUD**：右上角悬浮 Pill（Logo + `blocked/working/done/idle` 数字计数 + Inbox 入口），置顶透明无任务栏；
+  hover 数字时窗口向右扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
+  点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整。
 - **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / One Memory`，Agents 按项目分组显示 Recap 线程标题；
   Inbox 问题卡带问题正文、`Recommended` 选项与推荐理由，完成卡按 `done/info/question/action/warning/error/waiting`
   渲染 typed lines、完成概率条与 `NEXT STEPS`；Settings 分为 General / Recaps & AI / Native / Machines & Security；

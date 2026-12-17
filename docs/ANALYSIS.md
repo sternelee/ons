@@ -382,3 +382,19 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   `timeline_tracks_turns_tokens_edits_and_queued_messages`；Relay 集成测试覆盖远程 `media`
   data URI；UI 测试覆盖媒体卡片说明、Full session 切换、Timeline 展开/关闭、slash 参数选择与
   Model 菜单键盘选择。`nsh test`: 44 tests, 43 passed, 1 skipped。
+
+
+## 13. 系统侧边快捷面板（Edge HUD）
+
+- 去掉原有 Agent 状态圆点，改为 4 个状态数字计数（blocked / working / done / idle，颜色区分，
+  0 计数降低不透明度），保留 Logo 与 Inbox 入口。
+- 独立置顶透明窗口按右侧贴边；hover 任一数字时：
+  - 窗口宽度 232 → 304、高度 42 → 42 + 6 + 面板高度（48 + N×70，最大 356）向左扩展，右边缘固定；
+  - 面板标题显示状态名与数量，列表按 focused → 状态优先级 → 名称排序；
+  - 每行展示 coding agent kind（Claude Code / Codex / OpenCode / Pi / Antigravity / Cursor / Kimi Code）、
+    Agent 名称、状态文字、最新会话标题与摘要（来自 Recap，缺失时给出 working/blocked/无 recap 回退）、
+    项目名与 session id 前缀；
+  - 点击 Agent 行进入对应 Chat 会话并聚焦主窗口；点击数字固定面板，再次点击同一数字进入该组第一个会话；
+  - 点击 × / Inbox 或在未固定时移出窗口关闭面板。
+- `src/model.ts` 提供 `codingAgentKindLabel`、`edgeStatusCounts`、`edgeAgentsForStatus`、
+  `latestSessionInfo` 纯函数并有测试覆盖；UI 测试验证 edge 窗口存在且初始为 232×42。

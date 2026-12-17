@@ -757,3 +757,50 @@ export function parseLiveStats(text: string): LiveStats | null {
   }
   return null;
 }
+
+
+/** Human-readable coding-agent kind for the edge preview panel. */
+export function codingAgentKindLabel(kind: string): string {
+  const k = (kind ?? "").toLowerCase();
+  if (k.includes("claude")) return "Claude Code";
+  if (k.includes("codex") || k === "omp" || k === "omp-agent") return "Codex";
+  if (k.includes("opencode")) return "OpenCode";
+  if (k === "pi" || k.includes("pi-")) return "Pi";
+  if (k.includes("gemini") || k.includes("antigravity") || k === "agy") return "Antigravity";
+  if (k.includes("cursor")) return "Cursor";
+  if (k.includes("kimi")) return "Kimi Code";
+  if (!k || k === "terminal") return "Terminal";
+  return k.charAt(0).toUpperCase() + k.slice(1);
+}
+
+const EDGE_STATUS_RANK: Record<AgentStatus, number> = { blocked: 0, working: 1, done: 2, idle: 3, unknown: 4 };
+
+export function edgeStatusCounts(agents: Agent[]): Record<AgentStatus, number> {
+  const counts: Record<AgentStatus, number> = { blocked: 0, working: 0, done: 0, idle: 0, unknown: 0 };
+  for (const a of agents) counts[a.status] = (counts[a.status] ?? 0) + 1;
+  return counts;
+}
+
+/** Agents of one status for the edge panel, most urgent/focused first. */
+export function edgeAgentsForStatus(agents: Agent[], status: AgentStatus): Agent[] {
+  return agents
+    .filter((a) => a.status === status)
+    .sort((a, b) => {
+      if (a.focused !== b.focused) return a.focused ? -1 : 1;
+      const rank = (EDGE_STATUS_RANK[a.status] ?? 9) - (EDGE_STATUS_RANK[b.status] ?? 9);
+      if (rank !== 0) return rank;
+      return a.name.localeCompare(b.name);
+    });
+}
+
+/** The latest-session line shown under an agent in the edge panel. */
+export function latestSessionInfo(agent: Agent, recap: Recap | null): { title: string; summary: string } {
+  const title = recap?.title?.trim() || agent.title?.trim() || agent.name;
+  const summary = recap?.summary?.trim()
+    || (agent.status === "working"
+      ? "Working on the current turn…"
+      : agent.status === "blocked"
+        ? "Waiting for your reply."
+        : "No recap yet for the latest session.");
+  return { title, summary };
+}
