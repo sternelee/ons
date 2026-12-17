@@ -65,10 +65,10 @@ export function RouterPanel(props: { store: OneStore }) {
           borderWidth: 1,
           borderColor: C.borderStrong,
           overflow: "hidden",
-          boxShadow: [{ x: 0, y: 24, blur: 60, color: "#00000088" }],
+          boxShadow: [{ x: 0, y: 20, blur: 44, color: "#00000066" }],
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.border }}>
           <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, flex: 1 }}>Router</Text>
           <Pill
             label={providerLabel()}
@@ -117,7 +117,7 @@ export function RouterPanel(props: { store: OneStore }) {
             </View>
 
             <If when={s.pointPath() !== null}>
-              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 10, borderRadius: 10, backgroundColor: "#0F1218", borderWidth: 1, borderColor: C.border }}>
+              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, backgroundColor: "#0F1218", borderWidth: 1, borderColor: C.border }}>
                 <Image
                   src={`file://${s.pointPath()}`}
                   style={{ width: 180, height: 104, borderRadius: 8, backgroundColor: "#080A0E" }}
@@ -152,6 +152,7 @@ export function RouterPanel(props: { store: OneStore }) {
               placeholder="e.g. Review the Stripe checkout diff and run the tests"
               multiline
               submitBehavior="newline"
+              focusStyle={{ borderColor: "#35507C" }}
               style={{
                 height: 92,
                 padding: 11,

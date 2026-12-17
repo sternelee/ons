@@ -43,6 +43,7 @@ export function MemoryView(props: { store: OneStore }) {
             s.memoryDirty.set(true);
           }}
           multiline
+          focusStyle={{ borderColor: "#35507C" }}
           style={{
             flex: 1,
             minHeight: 320,

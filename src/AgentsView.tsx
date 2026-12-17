@@ -64,17 +64,17 @@ function AgentCard(props: { store: OneStore; agent: Agent }) {
       <Avatar label={a().kind.slice(0, 2)} color={agentColor(a().name)} size={34} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-          <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text }}>{title()}</Text>
+          <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, numberOfLines: 1 }}>{title()}</Text>
           <Pill label={a().name} color={C.soft} bg="#1D2330" />
           <Pill label={a().kind} />
           <If when={isBot()}>
             <Pill label="BOT" color="#FFD48A" bg={C.amberSoft} />
           </If>
         </View>
-        <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.muted }}>
+        <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.muted, numberOfLines: 2 }}>
           {recap()?.summary || "No recap yet — finished turns show their recap and next steps here."}
         </Text>
-        <Text style={{ fontSize: 10.5, color: C.faint }}>{shortPath(a().cwd)}</Text>
+        <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{shortPath(a().cwd)}</Text>
       </View>
       <View style={{ alignItems: "flex-end", gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
@@ -138,13 +138,15 @@ export function AgentsView(props: { store: OneStore }) {
         showMemory
       />
 
-      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6, flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Input
           testID="agent-search"
           value={query()}
           onChange={(e) => query.set(e.value)}
           placeholder="Find agents or folders"
+          focusStyle={{ borderColor: "#35507C" }}
           style={{
+            flex: 1,
             height: 36,
             paddingHorizontal: 12,
             borderRadius: 9,
@@ -158,6 +160,9 @@ export function AgentsView(props: { store: OneStore }) {
             selectionColor: "rgba(91,157,255,0.3)",
           }}
         />
+        <If when={query().trim().length > 0}>
+          <Btn label="Clear" small onPress={() => query.set("")} />
+        </If>
       </View>
 
       <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20, paddingTop: 10, gap: 14, paddingBottom: 96 }}>

@@ -1,4 +1,4 @@
-import { setFontScale, signal, Text, View, Scroll } from "nsh";
+import { setFontScale, signal, Text, View, Scroll, windowSize } from "nsh";
 import { Input } from "nsh/base";
 import { Btn, C, Divider, KeyCap, Label, Pill } from "./components";
 import type { OneStore } from "./store";
@@ -111,6 +111,7 @@ function LlmSettings(props: { store: OneStore }) {
               value={model()}
               onChange={(e) => model.set(e.value)}
               placeholder={selected().model}
+              focusStyle={{ borderColor: "#35507C" }}
               style={inputStyle()}
             />
           </View>
@@ -121,6 +122,7 @@ function LlmSettings(props: { store: OneStore }) {
               value={baseUrl()}
               onChange={(e) => baseUrl.set(e.value)}
               placeholder={provider() === "anthropic" ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/chat/completions"}
+              focusStyle={{ borderColor: "#35507C" }}
               style={inputStyle()}
             />
           </View>
@@ -134,6 +136,7 @@ function LlmSettings(props: { store: OneStore }) {
             onChange={(e) => apiKey.set(e.value)}
             masked
             placeholder={cfg().hasKey ? "•••••••• saved · leave empty to keep" : "paste API key (or set env var)"}
+            focusStyle={{ borderColor: "#35507C" }}
             style={inputStyle()}
           />
         </View>
@@ -372,6 +375,7 @@ export function SettingsPanel(props: { store: OneStore }) {
   const env = () => s.snap();
   const state = () => s.state();
   const tab = signal<"general" | "recaps" | "native" | "security">("general");
+  const panelPad = () => (windowSize().width < 520 ? 12 : 28);
   const TABS: Array<{ id: "general" | "recaps" | "native" | "security"; label: string }> = [
     { id: "general", label: "General" },
     { id: "recaps", label: "Recaps & AI" },
@@ -390,7 +394,7 @@ export function SettingsPanel(props: { store: OneStore }) {
         backgroundColor: "#05070ACC",
         alignItems: "center",
         justifyContent: "center",
-        padding: 28,
+        padding: panelPad(),
         zIndex: 100,
       }}
     >
@@ -404,7 +408,7 @@ export function SettingsPanel(props: { store: OneStore }) {
           borderWidth: 1,
           borderColor: C.borderStrong,
           overflow: "hidden",
-          boxShadow: [{ x: 0, y: 24, blur: 60, color: "#00000088" }],
+          boxShadow: [{ x: 0, y: 20, blur: 44, color: "#00000066" }],
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border }}>
@@ -413,7 +417,7 @@ export function SettingsPanel(props: { store: OneStore }) {
           <Btn label="Close" small onPress={s.closeSettings} />
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: "#0F1218" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: "#0F1218" }}>
           <Each of={TABS} key={(t) => t.id}>
             {(item) => (
               <View

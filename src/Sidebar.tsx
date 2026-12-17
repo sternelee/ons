@@ -77,12 +77,12 @@ function AgentRow(props: { store: OneStore; agent: Agent; active: boolean }) {
     >
       <Avatar label={a().kind.slice(0, 2)} color={agentColor(a().name)} size={24} />
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.text }}>
+        <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.text, numberOfLines: 1 }}>
           {threadTitle(a(), recap())}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Dot status={a().status} size={6} />
-          <Text style={{ fontSize: 10, color: C.muted }}>
+          <Text style={{ fontSize: 10, color: C.muted, numberOfLines: 1 }}>
             {a().name} · {a().kind}
           </Text>
         </View>
@@ -143,8 +143,8 @@ export function Sidebar(props: { store: OneStore }) {
           <Text style={{ fontSize: 16, fontWeight: "800", color: "#FFFFFF" }}>O</Text>
         </View>
         <View style={{ gap: 1 }}>
-          <Text style={{ fontSize: 15, fontWeight: "800", color: C.text, letterSpacing: -0.2 }}>One</Text>
-          <Text style={{ fontSize: 9.5, color: C.muted }}>Inbox for every agent</Text>
+          <Text style={{ fontSize: 15, fontWeight: "800", color: C.text, letterSpacing: -0.2, numberOfLines: 1 }}>One</Text>
+          <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>Inbox for every agent</Text>
         </View>
       </View>
 
@@ -204,8 +204,8 @@ export function Sidebar(props: { store: OneStore }) {
                 >
                   <Avatar label={bot().avatar} color={agentColor(bot().name)} size={24} />
                   <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: C.text }}>{bot().name}</Text>
-                    <Text style={{ fontSize: 9.5, color: live() ? "#9BE7B7" : C.muted }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: C.text, numberOfLines: 1 }}>{bot().name}</Text>
+                    <Text style={{ fontSize: 9.5, color: live() ? "#9BE7B7" : C.muted, numberOfLines: 1 }}>
                       {live() ? `${live()!.kind} · online` : "sleeping · offline"}
                     </Text>
                   </View>
@@ -246,10 +246,10 @@ export function Sidebar(props: { store: OneStore }) {
                   style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7 }}
                 >
                   <Text style={{ fontSize: 9, color: C.faint }}>{folded()[group().key] ? "▸" : "▾"}</Text>
-                  <Text style={{ fontSize: 11.5, fontWeight: "600", color: C.soft, flex: 1 }}>{group().project}</Text>
+                  <Text style={{ fontSize: 11.5, fontWeight: "600", color: C.soft, flex: 1, numberOfLines: 1 }}>{group().project}</Text>
                   <Text style={{ fontSize: 9.5, color: C.faint }}>{group().agents.length}</Text>
                 </View>
-                <Text style={{ fontSize: 9.5, color: C.faint, paddingHorizontal: 22, paddingBottom: 2 }}>
+                <Text style={{ fontSize: 9.5, color: C.faint, paddingHorizontal: 22, paddingBottom: 2, numberOfLines: 1 }}>
                   {shortPath(group().cwd)}
                 </Text>
                 <If when={!folded()[group().key]}>
@@ -296,7 +296,7 @@ export function Sidebar(props: { store: OneStore }) {
             <Text style={{ fontSize: 9.5, color: C.amber, fontWeight: "700" }}>DEMO</Text>
           </If>
         </View>
-        <Text style={{ fontSize: 10, color: C.faint }}>
+        <Text style={{ fontSize: 10, color: C.faint, numberOfLines: 1 }}>
           {env()?.connected ? `events ${env()?.events ?? 0} · Settings` : "Start herdr to connect · Settings"}
         </Text>
       </View>

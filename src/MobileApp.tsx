@@ -75,8 +75,8 @@ export function MobileApp(props: { store: OneStore }) {
           <Text style={{ fontSize: 14, fontWeight: "800", color: "#FFFFFF" }}>O</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <Text style={{ fontSize: 14, fontWeight: "800", color: C.text }}>One</Text>
-          <Text style={{ fontSize: 9.5, color: C.muted }}>
+          <Text style={{ fontSize: 14, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
+          <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>
             {env()?.connected ? `herdr ${env()?.version ?? ""} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}` : "herdr offline"}
           </Text>
         </View>

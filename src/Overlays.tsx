@@ -23,7 +23,7 @@ export function Overlays(props: { store: OneStore }) {
               backgroundColor: "#1B1A12F2",
               borderWidth: 1,
               borderColor: "#5A4218",
-              boxShadow: [{ x: 0, y: 8, blur: 26, color: "#00000088" }],
+              boxShadow: [{ x: 0, y: 6, blur: 18, color: "#00000055" }],
               flexWrap: "wrap",
               justifyContent: "center",
             }}
@@ -65,7 +65,7 @@ export function Overlays(props: { store: OneStore }) {
             backgroundColor: "#05070ACC",
             alignItems: "center",
             justifyContent: "center",
-            padding: 24,
+            padding: 20,
             zIndex: 110,
           }}
         >
@@ -79,7 +79,7 @@ export function Overlays(props: { store: OneStore }) {
               borderColor: "#5A4218",
               padding: 18,
               gap: 12,
-              boxShadow: [{ x: 0, y: 18, blur: 48, color: "#00000088" }],
+              boxShadow: [{ x: 0, y: 16, blur: 40, color: "#00000066" }],
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

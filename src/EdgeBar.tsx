@@ -132,6 +132,8 @@ export function EdgeBar(props: { store: OneStore }) {
             const main = Window.get("main");
             if (main) main.focus();
           }}
+          hoverStyle={{ backgroundColor: "#2A3850" }}
+          activeStyle={{ opacity: 0.75 }}
           style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 7, backgroundColor: "#1E2738", flexShrink: 0 }}
         >
           <Text style={{ fontSize: 10, color: C.soft, fontWeight: "600" }}>Inbox</Text>

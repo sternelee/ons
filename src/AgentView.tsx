@@ -106,25 +106,31 @@ function AgentBody(props: { store: OneStore }) {
 
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
-      <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.border, gap: 9 }}>
+      <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: C.border, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           <Btn label="← Inbox" tone="ghost" small onPress={s.backToInbox} />
-          <Avatar label={a()?.kind.slice(0, 2).toUpperCase() ?? "AI"} size={26} />
-          <Dot status={a()?.status ?? "unknown"} size={9} />
-          <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, letterSpacing: -0.2 }}>
-            {a() ? threadTitle(a()!, s.recap()) : ""}
-          </Text>
-          <Pill label={a()?.name ?? ""} color={C.soft} bg="#1D2330" />
-          <Pill label={a()?.kind ?? ""} />
+          <Avatar label={a()?.kind.slice(0, 2).toUpperCase() ?? "AI"} size={30} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Dot status={a()?.status ?? "unknown"} size={8} />
+              <Text style={{ fontSize: 16, fontWeight: "800", color: C.text, letterSpacing: -0.2, numberOfLines: 1, flexShrink: 1 }}>
+                {a() ? threadTitle(a()!, s.recap()) : ""}
+              </Text>
+              <Pill label={a()?.name ?? ""} color={C.soft} bg="#1D2330" />
+              <Pill label={a()?.kind ?? ""} />
+              <If when={isBot()}>
+                <Pill label="BOT · permanent" color="#FFD48A" bg={C.amberSoft} />
+              </If>
+            </View>
+            <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>
+              {shortPath(a()?.cwd ?? "")} · {(a()?.paneId ?? "").startsWith("hc:") ? `Herdr app · ${(a()?.paneId ?? "").slice(3)}` : `herdr · ${a()?.paneId || "—"}`} · session {a()?.sessionId || "local"}
+            </Text>
+          </View>
           <Pill
             label={STATUS_LABELS[a()?.status ?? "unknown"]}
             color={STATUS_COLORS[a()?.status ?? "unknown"]}
             bg="#161B25"
           />
-          <If when={isBot()}>
-            <Pill label="BOT · permanent" color="#FFD48A" bg={C.amberSoft} />
-          </If>
-          <View style={{ flex: 1 }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#0F1218", borderRadius: 8, padding: 2, borderWidth: 1, borderColor: C.border }}>
             <View
               role="button"
@@ -143,6 +149,9 @@ function AgentBody(props: { store: OneStore }) {
               <Text style={{ fontSize: 11.5, fontWeight: "600", color: s.view() === "terminal" ? "#BFD7FF" : C.muted }}>Terminal</Text>
             </View>
           </View>
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
           <If when={!isBot()}>
             <Btn label="Make permanent" tone="amber" small onPress={() => a() && s.makeBot(a()!)} />
           </If>
@@ -159,14 +168,9 @@ function AgentBody(props: { store: OneStore }) {
             />
           </If>
           <Btn label="Focus" small onPress={() => a() && s.focusAgent(a()!)} />
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ fontSize: 11, color: C.muted }}>
-            {shortPath(a()?.cwd ?? "")}
-          </Text>
-          <Text style={{ fontSize: 10.5, color: C.faint }}>·</Text>
-          <Text style={{ fontSize: 10.5, color: C.faint }}>
-            {a()?.kind} · pane {a()?.paneId || "—"} · session {a()?.sessionId || "local"}
+          <View style={{ flex: 1 }} />
+          <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>
+            {s.view() === "chat" ? "Chat reads the local session file" : "Terminal reads herdr/hc pane output"}
           </Text>
         </View>
       </View>
@@ -245,6 +249,7 @@ function AgentBody(props: { store: OneStore }) {
             placeholder={isBlocked() ? "Or type a custom reply…" : "Reply to this agent…  Prefix ! to run a shell command"}
             returnKeyType="send"
             submitBehavior="submit"
+            focusStyle={{ borderColor: "#35507C" }}
             style={{
               flex: 1,
               minWidth: 0,
@@ -262,7 +267,7 @@ function AgentBody(props: { store: OneStore }) {
               selectionColor: "rgba(91,157,255,0.3)",
             }}
           />
-          <Btn label="Send" primary onPress={s.sendDraft} />
+          <Btn label="Send" primary disabled={s.draft().trim().length === 0} onPress={s.sendDraft} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <KeyCap label="Enter" />
