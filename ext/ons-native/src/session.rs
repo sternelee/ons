@@ -55,6 +55,33 @@ fn candidates(root: PathBuf) -> Vec<FoundFile> {
     files
 }
 
+fn pick_latest_for_cwd(root: &Path, cwd: &str) -> Option<PathBuf> {
+    if cwd.trim().is_empty() {
+        return None;
+    }
+    let encoded = cwd.trim_end_matches('/').replace('/', "-");
+    let direct = root.join(&encoded);
+    if direct.is_dir() {
+        let files = candidates(direct);
+        if let Some(found) = files.into_iter().next() {
+            return Some(found.path);
+        }
+    }
+    // Some sessions encode dots/spaces differently; match the longest common prefix.
+    let files = candidates(root.to_path_buf());
+    files
+        .into_iter()
+        .find(|f| {
+            f.path
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+                .map(|n| n.to_ascii_lowercase().starts_with(&encoded.to_ascii_lowercase()))
+                .unwrap_or(false)
+        })
+        .map(|f| f.path)
+}
+
 fn pick_file(root: &Path, id: &str, cwd: &str) -> Option<PathBuf> {
     if id.is_empty() {
         return None;
@@ -304,7 +331,12 @@ pub fn read_session(kind: &str, id: &str, cwd: &str, limit: usize) -> Value {
         } else if kind.contains("codex") || kind == "omp" || kind == "omp-agent" {
             ("codex", pick_file(&codex_root(), id, cwd), parse_codex_line)
         } else if kind.contains("claude") {
-            ("claude", pick_file(&claude_root(), id, cwd), parse_claude_line)
+            let found = if id.trim().is_empty() {
+                pick_latest_for_cwd(&claude_root(), cwd)
+            } else {
+                pick_file(&claude_root(), id, cwd)
+            };
+            ("claude", found, parse_claude_line)
         } else if kind.is_empty() {
             let claude = pick_file(&claude_root(), id, cwd);
             if claude.is_some() {

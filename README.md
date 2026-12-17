@@ -28,8 +28,17 @@ ext/ons-native/          纯 Rust 后端（#[native_module("ons-native")]）
 
 Rust 通过 `One` 模块向 TSX 暴露：`snapshot / refresh / readAgent / readPane / sendPrompt /
 sendKeys / explain / focusAgent / startAgent / session / recap / redact / loadState /
-saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SOCKET`、
-`HERDR_CONFIG_PATH`）。状态保存在 `~/.config/nsh-one/state.json`。
+saveState / info`。
+
+运行时会同时合并两个 Herdr 数据源（`ext/ons-native/src/herdr.rs`）：
+- **herdr CLI 运行时**：`~/.config/herdr/herdr.sock`（支持 `HERDR_SOCKET`、`HERDR_CONFIG_PATH`）
+- **Herdr.app（spaces/tabs/panes GUI）**：通过 `hc ls --json` / `hc get` / `hc read` / `hc send` / `hc keys`
+  发现并控制 herdr-core 中的实时终端；`hc` 默认取 `~/.local/bin/hc`，可用 `HC_BIN` 覆盖。
+  调试时可设 `NSH_ONE_DISABLE_HC=1` 只保留 CLI 运行时。
+
+Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked/working/done/idle`；
+当终端没有会话 ID 时，Claude Code / Codex 会话文件按 cwd 匹配最新本地 jsonl。
+状态保存在 `~/.config/nsh-one/state.json`。
 
 ## 功能
 
@@ -69,7 +78,7 @@ saveState / info`。默认连接 `~/.config/herdr/herdr.sock`（支持 `HERDR_SO
 ```sh
 nsh run      # 启动桌面应用（需要 herdr 运行以显示实时 Agent）
 nsh check    # Rust 声明生成 + TSX 类型检查
-nsh test     # Rust 24 项 + NSH headless UI 7 项（含 iOS 伴侣端与 One 对齐页面）= 31 passed
+nsh test     # Rust 25 项 + NSH headless UI 7 项（含 iOS 伴侣端与 One 对齐页面）
 cargo build --manifest-path ext/ons-native/Cargo.toml --bins   # ons-relay / ons-connector
 ```
 

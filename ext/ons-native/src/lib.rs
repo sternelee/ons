@@ -44,6 +44,12 @@ impl One {
 
     /// Reads an agent's terminal tail (`agent.read`, `recent_unwrapped`).
     pub fn read_agent(target: String, lines: u32) -> String {
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return match herdr::hc_read(&addr, lines) {
+                Ok(text) => json!({ "ok": true, "text": text }).to_string(),
+                Err(error) => error_json(error),
+            };
+        }
         let params = json!({
             "target": target,
             "source": "recent_unwrapped",
@@ -64,6 +70,12 @@ impl One {
 
     /// Reads a raw pane screen (`pane.read`, `recent_unwrapped`).
     pub fn read_pane(pane_id: String, lines: u32) -> String {
+        if let Some(addr) = pane_id.strip_prefix("hc:") {
+            return match herdr::hc_read(addr, lines) {
+                Ok(text) => json!({ "ok": true, "text": text, "revision": 0, "truncated": false }).to_string(),
+                Err(error) => error_json(error),
+            };
+        }
         let params = json!({
             "pane_id": pane_id,
             "source": "recent_unwrapped",
@@ -91,6 +103,15 @@ impl One {
     /// Submits a prompt through herdr (`agent.prompt`); a blocked agent is
     /// rejected by herdr with `agent_blocked` before any input is written.
     pub fn send_prompt(target: String, text: String) -> String {
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return match herdr::hc_send(&addr, &text) {
+                Ok(value) => {
+                    herdr::force_refresh();
+                    json!({ "ok": true, "result": value }).to_string()
+                }
+                Err(error) => error_json(error),
+            };
+        }
         let params = json!({ "target": target, "text": text });
         match herdr::rpc("agent.prompt", params) {
             Ok(value) => {
@@ -111,6 +132,15 @@ impl One {
         if keys.is_empty() {
             return error_json("no keys to send");
         }
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return match herdr::hc_keys(&addr, &keys) {
+                Ok(value) => {
+                    herdr::force_refresh();
+                    json!({ "ok": true, "result": value }).to_string()
+                }
+                Err(error) => error_json(error),
+            };
+        }
         let params = json!({ "target": target, "keys": keys });
         match herdr::rpc("agent.send_keys", params) {
             Ok(value) => {
@@ -123,6 +153,13 @@ impl One {
 
     /// Explains how herdr classified an agent's state.
     pub fn explain(target: String) -> String {
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return json!({
+                "ok": true,
+                "explain": { "agent": "herdr-app", "source": "hc", "terminal": addr, "note": "Herdr app terminal status comes from hc" }
+            })
+            .to_string();
+        }
         match herdr::rpc("agent.explain", json!({ "target": target })) {
             Ok(value) => json!({ "ok": true, "explain": value.get("explain").cloned().unwrap_or(value) }).to_string(),
             Err(error) => error_json(error),
@@ -131,6 +168,12 @@ impl One {
 
     /// Focuses an agent's pane (`agent.focus`).
     pub fn focus_agent(target: String) -> String {
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return match herdr::hc_focus(&addr) {
+                Ok(value) => json!({ "ok": true, "result": value }).to_string(),
+                Err(error) => error_json(error),
+            };
+        }
         match herdr::rpc("agent.focus", json!({ "target": target })) {
             Ok(value) => json!({ "ok": true, "result": value }).to_string(),
             Err(error) => error_json(error),

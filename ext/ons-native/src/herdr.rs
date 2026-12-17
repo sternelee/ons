@@ -19,6 +19,8 @@ use std::{
 
 use serde_json::{Value, json};
 
+use crate::llm::run_cli;
+
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 pub fn socket_path() -> PathBuf {
@@ -102,9 +104,372 @@ pub fn rpc(_method: &str, _params: Value) -> Result<Value, String> {
     Err("herdr socket requires a Unix platform".to_owned())
 }
 
+/// Herdr.app (spaces/tabs/panes GUI) keeps its terminals in herdr-core and
+/// exposes them through `hc`, separate from the `herdr` CLI socket. Merge both
+/// populations so sessions started in Herdr.app appear in One alongside herdr
+/// CLI agents.
+fn hc_bin() -> String {
+    if let Ok(path) = env::var("HC_BIN") {
+        if !path.trim().is_empty() {
+            return path;
+        }
+    }
+    let bundled = home_dir().join(".local").join("bin").join("hc");
+    if bundled.exists() {
+        bundled.display().to_string()
+    } else {
+        "hc".to_owned()
+    }
+}
+
+fn hc_disabled() -> bool {
+    matches!(env::var("NSH_ONE_DISABLE_HC").as_deref(), Ok("1") | Ok("true"))
+}
+
+fn hc_kind(raw: &str) -> String {
+    match raw.to_ascii_lowercase().as_str() {
+        "claude-code" | "claude" => "claude".to_owned(),
+        "codex" | "codex-cli" => "codex".to_owned(),
+        "opencode" => "opencode".to_owned(),
+        "pi" => "pi".to_owned(),
+        "omp" => "omp".to_owned(),
+        "amp" => "amp".to_owned(),
+        "grok" => "grok".to_owned(),
+        "antigravity" | "agy" => "antigravity".to_owned(),
+        "hermes" => "hermes".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+fn hc_status(raw: &str) -> &'static str {
+    match raw.to_ascii_lowercase().as_str() {
+        "blocked" | "waiting" | "needs_you" => "blocked",
+        "done" => "done",
+        "working" | "busy" => "working",
+        "idle" => "idle",
+        _ => "unknown",
+    }
+}
+
+fn is_shell_agent(raw: &str) -> bool {
+    matches!(
+        raw.to_ascii_lowercase().as_str(),
+        "" | "zsh" | "bash" | "sh" | "fish" | "tcsh" | "nu" | "pwsh" | "powershell" | "shell"
+    )
+}
+
+fn sanitize_name(raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.to_ascii_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch);
+        } else if ch.is_whitespace() || ch == '.' || ch == '/' {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').chars().take(32).collect()
+}
+
+fn hc_get(address: &str) -> Option<Value> {
+    let out = run_cli(
+        &hc_bin(),
+        &["get".to_owned(), address.to_owned()],
+        Duration::from_secs(3),
+    )
+    .ok()?;
+    serde_json::from_str::<Value>(out.trim()).ok()
+}
+
+/// Reads live agent terminals from `hc ls --json` (+ `hc get` for foreground
+/// cwd) and maps them into herdr snapshot agents.
+fn hc_snapshot() -> Result<(Vec<Value>, Vec<Value>), String> {
+    if hc_disabled() {
+        return Err("hc disabled".to_owned());
+    }
+    let out = run_cli(
+        &hc_bin(),
+        &["ls".to_owned(), "--json".to_owned()],
+        Duration::from_secs(4),
+    )?;
+    let value: Value = serde_json::from_str(out.trim())
+        .map_err(|e| format!("hc ls returned non-JSON: {e}"))?;
+    let mut agents = Vec::new();
+    let mut panes = Vec::new();
+    let Some(list) = value.get("terminals").and_then(Value::as_array) else {
+        return Ok((agents, panes));
+    };
+    for term in list.iter().take(24) {
+        let state = term.get("state").and_then(Value::as_str).unwrap_or("live");
+        if state != "live" {
+            continue;
+        }
+        let raw_agent = term.get("agent").and_then(Value::as_str).unwrap_or("");
+        if is_shell_agent(raw_agent) {
+            continue;
+        }
+        let Some(address) = term.get("address").and_then(Value::as_str) else {
+            continue;
+        };
+        let detail = hc_get(address);
+        let cwd = detail
+            .as_ref()
+            .and_then(|d| d.pointer("/foreground/cwd"))
+            .and_then(Value::as_str)
+            .or_else(|| term.get("cwd").and_then(Value::as_str))
+            .unwrap_or("")
+            .trim_end_matches('/')
+            .to_owned();
+        let project = cwd
+            .rsplit('/')
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("herdr-app");
+        let label = term.get("name").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
+        let base = sanitize_name(label.unwrap_or(project));
+        let name = format!("{}-{}", if base.is_empty() { "agent".to_owned() } else { base }, sanitize_name(address));
+        let kind = hc_kind(raw_agent);
+        let status_raw = term
+            .get("status")
+            .and_then(Value::as_str)
+            .or_else(|| detail.as_ref().and_then(|d| d.pointer("/status/state")).and_then(Value::as_str))
+            .unwrap_or("unknown");
+        let status = hc_status(status_raw);
+        let title = detail
+            .as_ref()
+            .and_then(|d| d.get("title"))
+            .and_then(Value::as_str)
+            .or_else(|| term.get("name").and_then(Value::as_str))
+            .unwrap_or(raw_agent);
+        let turn = term
+            .get("turn")
+            .and_then(Value::as_u64)
+            .or_else(|| detail.as_ref().and_then(|d| d.get("turn")).and_then(Value::as_u64))
+            .unwrap_or(0);
+        let tab_id = detail
+            .as_ref()
+            .and_then(|d| d.pointer("/labels/herdr.tab"))
+            .and_then(Value::as_str)
+            .unwrap_or("herdr-app");
+        let where_label = detail
+            .as_ref()
+            .and_then(|d| d.pointer("/labels/where"))
+            .and_then(Value::as_str)
+            .or_else(|| term.get("where").and_then(Value::as_str))
+            .unwrap_or("Herdr app");
+        let pane_id = format!("hc:{address}");
+        let agent_json = json!({
+            "agent": kind,
+            "agent_session": {
+                "agent": kind,
+                "kind": "id",
+                "source": "herdr-app",
+                "value": "",
+            },
+            "agent_status": status,
+            "cwd": cwd,
+            "foreground_cwd": cwd,
+            "focused": false,
+            "interactive_ready": true,
+            "name": name,
+            "pane_id": pane_id,
+            "revision": turn,
+            "state_change_seq": turn,
+            "completion_seq": turn,
+            "tab_id": tab_id,
+            "terminal_id": address,
+            "terminal_title": title,
+            "terminal_title_stripped": title,
+            "workspace_id": "herdr-app",
+            "source": "herdr-app",
+            "where": where_label,
+        });
+        agents.push(agent_json);
+        panes.push(json!({
+            "agent": kind,
+            "agent_status": status,
+            "cwd": cwd,
+            "foreground_cwd": cwd,
+            "focused": false,
+            "pane_id": pane_id,
+            "revision": turn,
+            "tab_id": tab_id,
+            "terminal_id": address,
+            "terminal_title": title,
+            "terminal_title_stripped": title,
+            "workspace_id": "herdr-app",
+            "source": "herdr-app",
+        }));
+    }
+    Ok((agents, panes))
+}
+
+fn merge_hc(snapshot: &mut Value) -> bool {
+    let Ok((mut agents, panes)) = hc_snapshot() else {
+        return false;
+    };
+    if agents.is_empty() && panes.is_empty() {
+        return false;
+    }
+    let existing_names: Vec<String> = snapshot
+        .get("agents")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(|a| a.get("name").and_then(Value::as_str).map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    for agent in &mut agents {
+        if let Some(name) = agent.get("name").and_then(Value::as_str).map(str::to_owned) {
+            if existing_names.iter().any(|n| n == &name) {
+                if let Some(obj) = agent.as_object_mut() {
+                    obj.insert("name".to_owned(), json!(format!("{name}-app")));
+                }
+            }
+        }
+    }
+    if !snapshot.get("agents").map(Value::is_array).unwrap_or(false) {
+        snapshot["agents"] = json!([]);
+    }
+    if !snapshot.get("panes").map(Value::is_array).unwrap_or(false) {
+        snapshot["panes"] = json!([]);
+    }
+    if let Some(arr) = snapshot.get_mut("agents").and_then(Value::as_array_mut) {
+        arr.extend(agents);
+    }
+    if let Some(arr) = snapshot.get_mut("panes").and_then(Value::as_array_mut) {
+        arr.extend(panes);
+    }
+    if !snapshot
+        .get("workspaces")
+        .map(Value::is_array)
+        .unwrap_or(false)
+    {
+        snapshot["workspaces"] = json!([]);
+    }
+    if let Some(arr) = snapshot.get_mut("workspaces").and_then(Value::as_array_mut) {
+        if !arr
+            .iter()
+            .any(|w| w.get("workspace_id").and_then(Value::as_str) == Some("herdr-app"))
+        {
+            arr.push(json!({
+                "workspace_id": "herdr-app",
+                "label": "Herdr app",
+                "number": 99,
+                "focused": false,
+                "pane_count": 0,
+                "tab_count": 0,
+                "agent_status": "unknown",
+            }));
+        }
+    }
+    if snapshot.get("version").and_then(Value::as_str).unwrap_or("").is_empty() {
+        snapshot["version"] = json!("herdr-app");
+    }
+    true
+}
+
+/// Resolves an hc terminal address from a UI target name (e.g. `rpi-extension-t104`).
+pub fn hc_address_for_target(target: &str) -> Option<String> {
+    if let Some(addr) = target.strip_prefix("hc:") {
+        return Some(addr.to_owned());
+    }
+    let cached = cache().lock().ok().and_then(|c| c.snapshot.clone());
+    let snapshot = cached.or_else(|| snapshot().ok())?;
+    let agents = snapshot.get("agents").and_then(Value::as_array)?;
+    for agent in agents {
+        if agent.get("name").and_then(Value::as_str) == Some(target) {
+            if let Some(pane) = agent.get("pane_id").and_then(Value::as_str) {
+                if let Some(addr) = pane.strip_prefix("hc:") {
+                    return Some(addr.to_owned());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn take_last_lines(text: &str, lines: usize) -> String {
+    let all: Vec<&str> = text.lines().collect();
+    let start = all.len().saturating_sub(lines);
+    all[start..].join("\n")
+}
+
+pub fn hc_read(address: &str, lines: u32) -> Result<String, String> {
+    let out = run_cli(
+        &hc_bin(),
+        &["read".to_owned(), address.to_owned()],
+        Duration::from_secs(5),
+    )?;
+    Ok(take_last_lines(&out, lines.max(1) as usize))
+}
+
+pub fn hc_send(address: &str, text: &str) -> Result<Value, String> {
+    let out = run_cli(
+        &hc_bin(),
+        &["send".to_owned(), address.to_owned(), text.to_owned()],
+        Duration::from_secs(8),
+    )?;
+    Ok(json!({ "ok": true, "text": out.trim() }))
+}
+
+pub fn hc_keys(address: &str, keys: &[String]) -> Result<Value, String> {
+    let mut args = vec!["keys".to_owned(), address.to_owned()];
+    args.extend(keys.iter().cloned());
+    let out = run_cli(&hc_bin(), &args, Duration::from_secs(8))?;
+    Ok(json!({ "ok": true, "text": out.trim() }))
+}
+
+pub fn hc_focus(address: &str) -> Result<Value, String> {
+    let socket = env::var("HERDR_APP_SOCKET")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home_dir().join(".config").join("herdr-app").join("herdr-app.sock"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::net::UnixStream;
+        let mut stream = UnixStream::connect(&socket)
+            .map_err(|e| format!("herdr-app socket {}: {e}", socket.display()))?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let line = json!({ "do": "agent.focus", "terminal": address }).to_string() + "\n";
+        stream.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+        let mut reader = BufReader::new(stream);
+        let mut response = String::new();
+        let _ = reader.read_line(&mut response);
+        Ok(json!({ "ok": true, "response": response.trim() }))
+    }
+    #[cfg(not(unix))]
+    {
+        Err("herdr-app socket requires a Unix platform".to_owned())
+    }
+}
+
 pub fn snapshot() -> Result<Value, String> {
-    let result = rpc("session.snapshot", json!({}))?;
-    Ok(result.get("snapshot").cloned().unwrap_or(result))
+    let herdr = rpc("session.snapshot", json!({}));
+    match herdr {
+        Ok(result) => {
+            let mut snapshot = result.get("snapshot").cloned().unwrap_or(result);
+            merge_hc(&mut snapshot);
+            Ok(snapshot)
+        }
+        Err(herdr_error) => {
+            let mut snapshot = json!({
+                "version": "herdr-app",
+                "protocol": 0,
+                "agents": [],
+                "panes": [],
+                "tabs": [],
+                "workspaces": [],
+                "layouts": [],
+                "source": "herdr-app",
+                "herdrError": herdr_error,
+            });
+            if merge_hc(&mut snapshot) {
+                Ok(snapshot)
+            } else {
+                Err(herdr_error)
+            }
+        }
+    }
 }
 
 /* ----------------------------- watcher ----------------------------- */
@@ -169,7 +534,9 @@ fn subscriptions_for(snapshot: &Value) -> Value {
     if let Some(panes) = snapshot.get("panes").and_then(Value::as_array) {
         for pane in panes {
             if let Some(id) = pane.get("pane_id").and_then(Value::as_str) {
-                subs.push(json!({ "type": "pane.agent_status_changed", "pane_id": id }));
+                if !id.starts_with("hc:") {
+                    subs.push(json!({ "type": "pane.agent_status_changed", "pane_id": id }));
+                }
             }
         }
     }
@@ -292,4 +659,46 @@ pub fn cached_snapshot_json() -> String {
 pub fn force_refresh() {
     refresh_cache();
     let _ = fs::metadata(socket_path());
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hc_kinds_and_statuses_map_to_one_values() {
+        assert_eq!(hc_kind("claude-code"), "claude");
+        assert_eq!(hc_kind("codex"), "codex");
+        assert_eq!(hc_status("done"), "done");
+        assert_eq!(hc_status("blocked"), "blocked");
+        assert_eq!(hc_status("weird"), "unknown");
+        assert!(is_shell_agent("zsh"));
+        assert!(!is_shell_agent("claude-code"));
+        assert_eq!(sanitize_name("rpi-extension / main"), "rpi-extension---main");
+        assert_eq!(take_last_lines("a\nb\nc\nd", 2), "c\nd");
+    }
+
+    #[test]
+    #[ignore]
+    fn live_snapshot_merges_hc_app_terminals() {
+        let snap = snapshot().expect("snapshot");
+        let found: Vec<Value> = snap
+            .get("agents")
+            .and_then(Value::as_array)
+            .map(|list| {
+                list.iter()
+                    .filter(|a| {
+                        a.get("pane_id")
+                            .and_then(Value::as_str)
+                            .map(|p| p.starts_with("hc:"))
+                            .unwrap_or(false)
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        println!("HC AGENTS: {}", serde_json::to_string_pretty(&found).unwrap());
+        assert!(!found.is_empty(), "expected live Herdr app (hc) terminals");
+    }
 }

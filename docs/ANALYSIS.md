@@ -107,6 +107,11 @@ One 是面向“并行运行多个 CLI Coding Agent”开发者的 **Agent UX & 
      `pane.agent_status_changed`（该类型必须带 `pane_id`）；
   4. 任意事件到达即刷新 `session.snapshot` 缓存；出现 `events_lost` 时重连并重订阅；
   5. UI 每 1.4s 读取缓存，保持低开销与最终一致。
+- **Herdr.app 双数据源**：Herdr.app 使用独立的 `~/.config/herdr-app/herdr-app.sock` 与 `hc` 管理的 herdr-core
+  终端（`spaces/tabs/panes/terminals`），而不是 `~/.config/herdr/herdr.sock`。复刻同时读取
+  `hc ls --json` 与 `hc get <address>`，把 `app:"claude-code"` 等终端按其 `status` 合并进 `session.snapshot`
+   的 `agents/panes`（`pane_id = hc:<address>`、`source = herdr-app`），并通过 `hc read/send/keys` 实现终端读取与回复；
+   会话文件缺失 ID 时按 cwd 匹配最新 Claude Code 会话；`hc` 缺失或禁用（`NSH_ONE_DISABLE_HC=1`）时自动退回单 herdr 源。
 - 使用到的控制原语：
   - `agent.list` / `agent.get` / `agent.explain`
   - `agent.prompt {target,text}`：Agent 处于 `blocked` 时 herdr 返回 `agent_blocked`，防止错发；
