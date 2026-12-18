@@ -23,7 +23,15 @@ function RelayClientCard(props: { store: OneStore }) {
       <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.muted }}>
         Connect this app to your own ons-relay (same relay the browser/phone web UI uses) to view another machine's
         agents, read conversations and reply. Status streams live over WebSocket; wss:// is supported.
+        This card is a viewer only — to show this Mac on the web page, run{" "}
+        <Text style={{ fontFamily: C.mono, color: C.soft }}>ons-connector --relay {s.relayUrl() || "wss://your-relay"} --host-id this-mac</Text>{" "}
+        on this machine (add <Text style={{ fontFamily: C.mono, color: C.soft }}>--token</Text> if the relay has an access key).
       </Text>
+      <If when={st() === "on" && s.relayHosts().length === 0}>
+        <Text style={{ fontSize: 11, lineHeight: 16, color: "#FFD48A" }}>
+          Connected to relay, but no hosts are published yet. Start ons-connector on a machine so it registers to /agent.
+        </Text>
+      </If>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Input
           testID="relay-url"

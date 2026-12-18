@@ -42,8 +42,8 @@ export class RelayDO extends DurableObject {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-      return new Response(webUi, { status: 200, headers: HTML_HEADERS });
+    if ((request.method === "GET" || request.method === "HEAD") && (url.pathname === "/" || url.pathname === "/index.html")) {
+      return new Response(request.method === "HEAD" ? null : webUi, { status: 200, headers: HTML_HEADERS });
     }
     const id = env.RELAY.idFromName("global");
     const stub = env.RELAY.get(id);
