@@ -1,7 +1,8 @@
 // Mobile companion (iOS / iPadOS): the same control plane and inbox rendered
 // full-screen with touch tabs, sharing Inbox, Agent, Agents, Machines, Memory
 // and the Router/Settings overlays with the desktop window.
-import { Text, View } from "nsh";
+import { Image, Text, View } from "nsh";
+import appLogo from "../resources/logo.png";
 import { AgentView } from "./AgentView";
 import { AgentsView } from "./AgentsView";
 import { Btn, C } from "./components";
@@ -71,9 +72,10 @@ export function MobileApp(props: { store: OneStore }) {
           borderBottomColor: C.border,
         }}
       >
-        <View style={{ width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "#EDEDF0" }}>
-          <Text style={{ fontSize: 14, fontWeight: "800", color: "#1B1B1D" }}>O</Text>
-        </View>
+        <Image
+          src={appLogo}
+          style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: "#1B1B1D" }}
+        />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={{ fontSize: 14, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
           <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>

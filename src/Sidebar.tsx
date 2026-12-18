@@ -1,4 +1,5 @@
-import { Scroll, Text, View } from "nsh";
+import { Image, Scroll, Text, View } from "nsh";
+import appLogo from "../resources/logo.png";
 import { Avatar, Btn, C, Label } from "./components";
 import {
   agentColor,
@@ -105,18 +106,10 @@ export function Sidebar(props: { store: OneStore }) {
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 }}>
-        <View
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 9,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "#EDEDF0",
-          }}
-        >
-          <Text style={{ fontSize: 15, fontWeight: "800", color: "#1B1B1D" }}>O</Text>
-        </View>
+        <Image
+          src={appLogo}
+          style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: "#1B1B1D" }}
+        />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text style={{ fontSize: 14.5, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
           <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>Inbox for every agent</Text>

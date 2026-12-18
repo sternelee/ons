@@ -136,6 +136,9 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
+- **程序图标与品牌 logo**：`nsh.json` 配置 `"icon": "resources/icon.png"`（由 `logo.jpeg` 生成的
+  1024×1024 PNG，用于 macOS/Windows/Linux/iOS/Android/Web 打包图标）；Sidebar、移动端头部和 Edge HUD
+  使用 `resources/logo.png`（128×128）替换原字母 O。
 - **Edge Pill / HUD**：右上角悬浮 Pill（Logo + `blocked/working/done/idle` 数字计数 + Inbox 入口），置顶透明无任务栏；
   hover 数字时窗口向右扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
   点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整；

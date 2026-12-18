@@ -1,4 +1,5 @@
-import { Scroll, Text, View, effect, signal } from "nsh";
+import { Image, Scroll, Text, View, effect, signal } from "nsh";
+import appLogo from "../resources/logo.png";
 import { currentWindow, displays, Window } from "nsh/desktop";
 import { C } from "./components";
 import {
@@ -149,18 +150,17 @@ export function EdgeBar(props: { store: OneStore }) {
             borderColor: counts().blocked > 0 ? "#6B4D1B" : C.borderStrong,
           }}
         >
-          <View
+          <Image
+            src={appLogo}
             style={{
               width: 22,
               height: 22,
               borderRadius: 11,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: counts().blocked > 0 ? C.amber : C.accent,
+              backgroundColor: "#111113",
+              borderWidth: 1,
+              borderColor: counts().blocked > 0 ? C.amber : C.borderStrong,
             }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: "800", color: counts().blocked > 0 ? "#1A1205" : "#FFFFFF" }}>O</Text>
-          </View>
+          />
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Each of={statusList()} key={(st) => st}>
