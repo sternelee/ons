@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ons-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  // Static HTML module for the built-in responsive web/mobile UI.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html"], "fallthrough": true }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "RelayDO" }]
+  },
+  // SQLite-backed Durable Objects run on the Workers Free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayDO"] }],
+  // Optional custom domain:
+  // "routes": [{ "pattern": "relay.example.com", "custom_domain": true }],
+  "vars": {
+    // Set the access key with `wrangler secret put ONS_RELAY_TOKEN`
+  },
+  "observability": { "enabled": true }
+}

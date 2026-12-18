@@ -114,6 +114,16 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
     选中 Agent 时远程请求 `messages` / `read`，回复走 `prompt` / `send_keys`，Focus 走 `focus`
   - 连接配置保存到本地 `state.json`；未连接 Relay 时仍使用本机 herdr/hc 数据源
   - `nsh.json` 已声明 `capabilities.network.hosts: ["*"]`
+- **Cloudflare Workers + Durable Objects 版 Relay**（`cloudflare/`）：
+  - 与 Rust `ons-relay` 同协议（`/agent`、`/ws?token=...`、`/api/hosts`、`/healthz`、内置 Web/Mobile UI），
+    现有 `ons-connector` 和浏览器/原生 Relay 客户端无需修改
+  - 单全局 SQLite-backed Durable Object `RelayDO` + WebSocket Hibernation API；host 元数据与 pending 请求
+    存于 DO storage，connector 每 2 秒 status 维持最新快照
+  - 部署：`cd cloudflare && npm install && npx wrangler deploy`；访问密钥用
+    `npx wrangler secret put ONS_RELAY_TOKEN` 设置
+  - 本地验证：`npm test`（Node 协议单测）+ `npm run dev`；已用真实 `ons-connector` 冒烟通过
+  - 详见 `cloudflare/README.md`
+
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口

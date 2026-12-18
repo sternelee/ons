@@ -398,3 +398,26 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   - 点击 × / Inbox 或在未固定时移出窗口关闭面板。
 - `src/model.ts` 提供 `codingAgentKindLabel`、`edgeStatusCounts`、`edgeAgentsForStatus`、
   `latestSessionInfo` 纯函数并有测试覆盖；UI 测试验证 edge 窗口存在且初始为 232×42。
+
+
+## 14. Cloudflare Workers + Durable Objects 版 ons-relay
+
+- 目录 `cloudflare/`：
+  - `relay-core.mjs`：纯 JS 协议核心，与 Rust `ons-relay` v2 对齐：
+    - 客户端 `/ws`：query token 鉴权 / `auth` 消息、`auth_required`、`invalid_access_key` 关闭 4401；
+      `hosts` 推送、`subscribe` host 过滤、`command` 转发、`ping/pong`、`response` 回程（含 `__snapshot__`）；
+    - Connector `/agent`：首帧 `register` 校验 token/清洗 hostId/替换旧连接（close 4000）、`registered`、
+      主动发送 `__snapshot__` snapshot 命令、处理 `status` 与 `response`、断线标记 host 离线并让 pending 请求
+      返回 `host_offline`；
+    - host 元数据持久化到 DO storage（`host:<id>`），pending 请求可跨 DO 休眠恢复（`pending:<id>`），
+      快照保留在内存并由 connector 2 秒心跳刷新；
+    - HTTP `/healthz`（`edition:"ons-relay", runtime:"cloudflare"`）、`/api/hosts`、CORS OPTIONS。
+  - `worker.mjs`：Worker 入口提供内置响应式 Web/Mobile UI（HTML Text module），其余路由转发到单一全局
+    Durable Object `RelayDO`；`RelayDO extends DurableObject` 使用 `ctx.acceptWebSocket`（Hibernation API）
+    和 `webSocketMessage/Close/Error` 事件。
+  - `wrangler.jsonc`：`new_sqlite_classes: ["RelayDO"]`、HTML 规则、`RELAY` binding；token 通过
+    `wrangler secret put ONS_RELAY_TOKEN` 配置。
+  - `scripts/sync-ui.mjs`：从 `ext/ons-native/web/index.html` 同步 UI；`test/relay-core.test.mjs` 使用
+    fake WebSocket/DO context 覆盖鉴权、注册、快照、命令回程、订阅过滤、重连替换、离线 pending 失败。
+- 验证：`node --test` 4 项通过；`wrangler deploy --dry-run` 打包通过；本地 `wrangler dev` + 真实
+  `ons-connector` 注册并推送快照，`/healthz` 与 `/api/hosts` 正常。
