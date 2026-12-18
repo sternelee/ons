@@ -447,6 +447,15 @@ pub fn hc_keys(address: &str, keys: &[String]) -> Result<Value, String> {
     Ok(json!({ "ok": true, "text": out.trim() }))
 }
 
+pub fn hc_kill(address: &str) -> Result<Value, String> {
+    let out = run_cli(
+        &hc_bin(),
+        &["kill".to_owned(), address.to_owned()],
+        Duration::from_secs(8),
+    )?;
+    Ok(json!({ "ok": true, "text": out.trim() }))
+}
+
 pub fn hc_focus(address: &str) -> Result<Value, String> {
     let socket = herdr_app_socket_path();
     #[cfg(unix)]

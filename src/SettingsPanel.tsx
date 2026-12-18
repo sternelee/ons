@@ -529,6 +529,24 @@ export function SettingsPanel(props: { store: OneStore }) {
                     <Text style={{ fontSize: 10.5, color: C.faint }}>Sound plays when an agent finishes or needs you.</Text>
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <Label>NOTIFICATIONS</Label>
+                    <Btn
+                      label={state().settings.notificationsEnabled === false ? "Notifications: off" : "Notifications: on"}
+                      small
+                      tone={state().settings.notificationsEnabled === false ? "default" : "accent"}
+                      onPress={s.toggleNotifications}
+                    />
+                    <Btn
+                      label={s.notificationPermission() === "granted" ? "Permission granted" : "Enable system notifications"}
+                      small
+                      onPress={s.requestNotificationPermission}
+                    />
+                    <Text style={{ fontSize: 10.5, color: C.faint }}>permission: {s.notificationPermission()}</Text>
+                  </View>
+                  <Text style={{ fontSize: 10.5, color: C.faint }}>
+                    Agents notify you when they need an answer or finish. Tap a notification to open that agent. On mobile and web, notifications use the system/browser permission.
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Label>TALK TO ONS</Label>
                     <KeyCap label="⌘" />
                     <KeyCap label="D" />

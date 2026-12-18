@@ -1,5 +1,7 @@
 import { Text, View } from "nsh";
 import { Btn, C, Pill } from "./components";
+import { AppIcons, Lucide } from "./icons";
+import { projectName } from "./model";
 import { RouterPanel } from "./RouterPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import type { OneStore } from "./store";
@@ -107,6 +109,59 @@ export function Overlays(props: { store: OneStore }) {
               <View style={{ flex: 1 }} />
               <Btn label="Cancel" onPress={s.cancelShellSend} />
               <Btn label="Run command" tone="danger" onPress={s.confirmShellSend} />
+            </View>
+          </View>
+        </View>
+      </If>
+
+      <If when={s.killConfirm() !== null}>
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
+            backgroundColor: C.scrim,
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+            zIndex: 115,
+          }}
+        >
+          <View
+            style={{
+              width: 500,
+              maxWidth: "100%",
+              backgroundColor: C.panel,
+              backdropFilter: C.blur,
+              glassEffect: C.glassEffect,
+              glassTintColor: C.glassTint,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: C.borderStrong,
+              padding: 18,
+              gap: 12,
+              boxShadow: C.modalShadow ?? [{ x: 0, y: 16, blur: 40, color: "#00000066" }],
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Lucide icon={AppIcons.AlertTriangle} size={16} color={C.red} />
+              <Text style={{ fontSize: 15, fontWeight: "800", color: C.text, flex: 1 }}>Kill this agent?</Text>
+              <Pill label="CLOSES PANE" color="#FFD48A" bg={C.redSoft} />
+            </View>
+            <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft }}>
+              This closes the agent's terminal pane in herdr / Herdr.app and stops its process. Uncommitted work may be lost.
+              Use <Text style={{ fontWeight: "700", color: C.amber }}>Stop</Text> instead to send Escape and let the agent finish cleanly.
+            </Text>
+            <View style={{ backgroundColor: C.codeBg, borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
+              <Text style={{ fontSize: 12.5, color: C.text, fontFamily: C.mono }}>{s.killConfirm()?.name}</Text>
+              <Text style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>{projectName(s.killConfirm()?.cwd ?? "")}</Text>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ flex: 1 }} />
+              <Btn label="Cancel" onPress={s.cancelKillAgent} />
+              <Btn label="Kill agent" tone="danger" onPress={s.confirmKillAgent} />
             </View>
           </View>
         </View>

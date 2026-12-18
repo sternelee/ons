@@ -1,6 +1,7 @@
 import { Image, Text, View, Scroll } from "nsh";
 import { Input } from "nsh/base";
 import { Btn, C, Label, Pill } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import type { OneStore } from "./store";
 
 const SUGGESTIONS = [
@@ -171,6 +172,45 @@ export function RouterPanel(props: { store: OneStore }) {
                 selectionColor: "rgba(91,157,255,0.3)",
               }}
             />
+            <View style={{ gap: 6, padding: 10, borderRadius: 10, backgroundColor: C.subtleBg, borderWidth: 1, borderColor: C.border }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Lucide icon={AppIcons.FolderOpen} size={14} color={C.accent} />
+                <Label>NEW AGENT FOLDER</Label>
+                <Text style={{ fontSize: 11, color: C.soft, fontFamily: C.mono, flex: 1, numberOfLines: 1 }}>
+                  {s.routerFolder() || "default (home / selected workspace)"}
+                </Text>
+                <Btn label="Use current folder" small tone="accent" onPress={() => s.routerFolder.set(s.routerFolderPath())} />
+                <If when={s.routerFolder() !== s.routerFolderPath()}>
+                  <Btn label="Set folder" small onPress={() => s.routerFolder.set(s.routerFolderPath())} />
+                </If>
+                <If when={s.routerFolderParent() !== null}>
+                  <Btn label="Up" small onPress={() => s.browseRouterFolder(s.routerFolderParent() || "")} />
+                </If>
+                <Btn label={s.routerFolderLoading() ? "Loading…" : "Refresh"} small onPress={() => s.browseRouterFolder(s.routerFolderPath())} />
+              </View>
+              <Scroll style={{ maxHeight: 86 }} contentStyle={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+                <Each of={s.routerFolders()} key={(f) => f.path}>
+                  {(folder) => (
+                    <View
+                      role="button"
+                      accessibilityLabel={`Folder ${folder().name}`}
+                      onPress={() => {
+                        s.browseRouterFolder(folder().path);
+                        s.routerFolder.set(folder().path);
+                      }}
+                      hoverStyle={{ backgroundColor: C.hoverBg }}
+                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, backgroundColor: s.routerFolder() === folder().path ? C.accentSoft : C.card, borderWidth: 1, borderColor: s.routerFolder() === folder().path ? C.accent : C.border }}
+                    >
+                      <Text style={{ fontSize: 11, color: s.routerFolder() === folder().path ? C.text : C.soft }}>{folder().name}</Text>
+                    </View>
+                  )}
+                </Each>
+                <If when={s.routerFolders().length === 0 && !s.routerFolderLoading()}>
+                  <Text style={{ fontSize: 10.5, color: C.faint }}>No subfolders here.</Text>
+                </If>
+              </Scroll>
+            </View>
+
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <Each of={SUGGESTIONS} key="index">
                 {(text) => (

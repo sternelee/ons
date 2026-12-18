@@ -1989,6 +1989,58 @@ fn pi_pick_latest(root: &Path, id: &str, cwd: &str) -> Option<PathBuf> {
     }
 }
 
+fn omp_root() -> PathBuf {
+    if let Ok(dir) = env::var("OMP_CODING_AGENT_DIR") {
+        return PathBuf::from(dir).join("sessions");
+    }
+    home_dir().join(".omp").join("agent").join("sessions")
+}
+
+fn omp_pick_latest(root: &Path, id: &str, cwd: &str) -> Option<PathBuf> {
+    fn collect(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64)>) {
+        let Ok(entries) = fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') { continue; }
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                if depth < 2 { collect(&path, depth + 1, out); }
+            } else if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                let modified = meta.modified().ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                out.push((path, modified));
+            }
+        }
+    }
+    let trimmed = cwd.trim().trim_end_matches('/');
+    if let Some(hint) = id.trim().strip_prefix('/') {
+        let direct = PathBuf::from(format!("/{hint}"));
+        if direct.is_file() { return Some(direct); }
+    }
+    let base = if !trimmed.is_empty() {
+        let slug = trimmed.replace('/', "-");
+        let direct = root.join(&slug);
+        if direct.is_dir() { direct } else { root.to_path_buf() }
+    } else {
+        root.to_path_buf()
+    };
+    let mut files = Vec::new();
+    collect(&base, 0, &mut files);
+    if files.is_empty() && base != root {
+        collect(root, 0, &mut files);
+    }
+    if !id.trim().is_empty() {
+        if let Some((path, _)) = files.iter().find(|(p, _)| p.to_string_lossy().contains(id.trim())) {
+            return Some(path.clone());
+        }
+    }
+    files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    files.into_iter().next().map(|(p, _)| p)
+}
+
 struct CacheEntry {
     head: Vec<u8>,
     size: u64,
@@ -2013,7 +2065,7 @@ fn file_head_hash(path: &Path) -> Vec<u8> {
 fn session_meta_fields(parsed: &mut Value, path: &Path, source: &str, size: u64, cache: &str, appended: u64) {
     parsed["ok"] = Value::Bool(true);
     parsed["source"] = Value::String(source.to_owned());
-    parsed["harness"] = Value::String(if source == "claude" { "claude-code".into() } else if source == "codex" { "codex".into() } else if source == "pi" { "pi".into() } else { "generic".into() });
+    parsed["harness"] = Value::String(if source == "claude" { "claude-code".into() } else if source == "codex" { "codex".into() } else if source == "pi" { "pi".into() } else if source == "omp" { "omp".into() } else { "generic".into() });
     parsed["path"] = Value::String(path.display().to_string());
     parsed["size"] = json!(size);
     parsed["cache"] = Value::String(cache.to_owned());
@@ -2141,7 +2193,7 @@ fn read_rich_file(path: &Path, source: &str, limit: usize) -> Value {
         session_meta_fields(&mut out, path, source, size, "miss", 0);
         return out;
     }
-    if source == "pi" {
+    if source == "pi" || source == "omp" {
         let lines = BufReader::new(fs::File::open(path).unwrap()).lines().map_while(Result::ok);
         let mut state = PiState::new();
         for line in lines {
@@ -2192,6 +2244,8 @@ fn locate_session(kind: &str, id: &str, cwd: &str) -> (&'static str, Option<Path
             "claude"
         } else if kind == "pi" || kind.starts_with("pi-") {
             "pi"
+        } else if kind.contains("omp") {
+            "omp"
         } else {
             "generic"
         };
@@ -2200,7 +2254,10 @@ fn locate_session(kind: &str, id: &str, cwd: &str) -> (&'static str, Option<Path
     if kind == "pi" || kind.starts_with("pi-") {
         return ("pi", pi_pick_latest(&pi_root(), id, cwd));
     }
-    if kind.contains("codex") || kind == "omp" || kind == "omp-agent" {
+    if kind.contains("omp") {
+        return ("omp", omp_pick_latest(&omp_root(), id, cwd));
+    }
+    if kind.contains("codex") {
         return ("codex", pick_file(&codex_root(), id, cwd));
     }
     if kind.contains("claude") {
@@ -2444,7 +2501,7 @@ fn parse_fallback_timeline(path: &Path, source: &str) -> (Vec<Value>, u64) {
     let lines = BufReader::new(file).lines().map_while(Result::ok);
     let result = if source == "codex" {
         parse_codex_stream(lines, 0)
-    } else if source == "pi" {
+    } else if source == "pi" || source == "omp" {
         let mut state = PiState::new();
         for line in lines {
             state.feed_line(&line);
@@ -3078,4 +3135,18 @@ mod tests {
         SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
     }
 
+
+    #[test]
+    fn omp_pick_latest_locates_project_session() {
+        let base = std::env::temp_dir().join(format!("ons-omp-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let project = base.join("-Users-demo-project");
+        let nested = project.join("2026-12-18T10-00-00Z_id");
+        fs::create_dir_all(&nested).unwrap();
+        let session = nested.join("chat.jsonl");
+        fs::write(&session, "{\"type\":\"session\",\"cwd\":\"/Users/demo/project\"}\n").unwrap();
+        let found = omp_pick_latest(&base, "", "/Users/demo/project");
+        assert_eq!(found, Some(session));
+        let _ = fs::remove_dir_all(&base);
+    }
 }

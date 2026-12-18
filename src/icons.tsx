@@ -2,6 +2,14 @@
 import { Icon } from "nsh-icon";
 import {
   AlertTriangle,
+  Trash2,
+  Square,
+  Power,
+  Paperclip,
+  Image as ImageIcon,
+  FolderOpen,
+  BellOff,
+  Bell,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -39,6 +47,14 @@ import {
 
 export const AppIcons = {
   AlertTriangle,
+  Bell,
+  BellOff,
+  FolderOpen,
+  Image: ImageIcon,
+  Paperclip,
+  Power,
+  Square,
+  Trash2,
   ArrowLeft,
   ArrowRight,
   ArrowUp,

@@ -419,3 +419,48 @@ test("display styles: Settings switches Default, Frosted and Glass", async () =>
   expect(app.texts().join("\n")).toContain("Default");
   await app.press("Close");
 });
+
+
+test("P0: composer attachments and stop/kill controls", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+
+  await app.press("Agent demo-claude");
+  app.onPick((req) => req.kind === "files"
+    ? [{ name: "notes.txt", type: "text/plain", data: new Uint8Array([104, 105, 33]) }]
+    : null);
+  await app.press("label:Attach files");
+  await app.waitUntil(() => app.texts().join("\n").includes("notes.txt"), { timeout: 1500 });
+  expect(app.texts().join("\n")).toContain("1 KB");
+  await app.type("id:composer-input", "please read this");
+  await app.press("label:Send");
+  expect(app.texts().join("\n")).toContain("reply + 1 file");
+  await app.waitUntil(() => app.texts().join("\n").includes("with 1 attachment"));
+  expect(app.texts().join("\n")).not.toContain("notes.txt");
+
+  await app.press("Stop");
+  await app.waitUntil(() => app.texts().join("\n").includes("Stopped demo agent demo-claude"));
+  await app.press("Kill");
+  await app.waitUntil(() => app.texts().join("\n").includes("Kill this agent?"));
+  await app.press("Cancel");
+  expect(app.texts().join("\n")).not.toContain("Kill this agent?");
+  await app.press("Kill");
+  await app.press("Kill agent");
+  await app.waitUntil(() => app.texts().join("\n").includes("Killed demo agent demo-claude"));
+});
+
+test("P0: notification settings and router folder browser", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  expect(app.texts().join("\n")).toContain("NOTIFICATIONS");
+  await app.press("Notifications: on");
+  expect(app.texts().join("\n")).toContain("Notifications: off");
+  await app.press("Notifications: off");
+  await app.press("Close");
+  await app.keyboard.press("mod+shift+r");
+  await app.waitUntil(() => app.texts().join("\n").includes("NEW AGENT FOLDER"));
+  expect(app.texts().join("\n")).toContain("Use current folder");
+});

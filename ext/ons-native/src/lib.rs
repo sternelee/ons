@@ -1,6 +1,7 @@
 //! One's native side: a Rust control plane over herdr's Unix socket, local
 //! agent session files, redacted Recaps and durable state.
 
+pub mod attachments;
 pub mod herdr;
 pub mod llm;
 mod platform;
@@ -11,6 +12,8 @@ pub mod session;
 mod store;
 pub mod ws;
 pub mod security;
+
+use std::path::PathBuf;
 
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -279,6 +282,255 @@ impl One {
         match blocking(move || llm::route_intent_json(&intent, &context_json)).await {
             Ok(value) => value,
             Err(error) => error_json(format!("router task failed: {error}")),
+        }
+    }
+
+    /// Reads a user-dropped local file into a base64 attachment payload.
+    pub fn read_file_attachment(path: String, max_bytes: u32) -> String {
+        let clean = path.strip_prefix("file://").unwrap_or(&path).trim();
+        let source = PathBuf::from(clean);
+        let meta = match std::fs::metadata(&source) {
+            Ok(m) => m,
+            Err(error) => return error_json(format!("read {}: {error}", source.display())),
+        };
+        let limit = if max_bytes == 0 { 8 * 1024 * 1024 } else { max_bytes as u64 };
+        if meta.len() > limit {
+            return error_json(format!("file is larger than {} bytes", limit));
+        }
+        let bytes = match std::fs::read(&source) {
+            Ok(b) => b,
+            Err(error) => return error_json(format!("read {}: {error}", source.display())),
+        };
+        let name = source.file_name().and_then(|n| n.to_str()).unwrap_or("attachment").to_owned();
+        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let media_type = match ext.as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "pdf" => "application/pdf",
+            "json" => "application/json",
+            "txt" | "md" | "log" => "text/plain",
+            _ => "application/octet-stream",
+        };
+        json!({
+            "ok": true,
+            "name": name,
+            "type": media_type,
+            "size": bytes.len(),
+            "dataBase64": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes),
+        })
+        .to_string()
+    }
+
+    /// Saves outgoing attachments locally and returns their paths. Payload is
+    /// a JSON array of `{ name, type, size, dataBase64 }`.
+    pub fn save_attachments(target: String, attachments_json: String) -> String {
+        match attachments::save_local(&target, &attachments_json) {
+            Ok(value) => value.to_string(),
+            Err(error) => error_json(error),
+        }
+    }
+
+    /// Saves attachments, appends their paths to the prompt, and sends it to
+    /// the target agent in one call.
+    pub fn send_prompt_with_attachments(target: String, text: String, attachments_json: String) -> String {
+        let saved = match attachments::save_local(&target, &attachments_json) {
+            Ok(v) => v,
+            Err(error) => return error_json(error),
+        };
+        let files = saved.get("files").cloned().unwrap_or_else(|| json!([]));
+        let prompt = attachments::format_prompt(&text, &files);
+        let send = serde_json::from_str::<Value>(&Self::send_prompt(target, prompt.clone())).unwrap_or(Value::Null);
+        if send.get("ok").and_then(Value::as_bool) != Some(true) {
+            return send.to_string();
+        }
+        json!({
+            "ok": true,
+            "result": send.get("result").cloned().unwrap_or(Value::Null),
+            "text": prompt,
+            "files": files,
+        })
+        .to_string()
+    }
+
+    /// Stops an agent by sending Escape through the active runtime.
+    pub fn stop_agent(target: String) -> String {
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return match herdr::hc_keys(&addr, &["esc".to_owned()]) {
+                Ok(value) => {
+                    herdr::force_refresh();
+                    json!({ "ok": true, "result": value }).to_string()
+                }
+                Err(error) => error_json(error),
+            };
+        }
+        match herdr::rpc("agent.send_keys", json!({ "target": target, "keys": ["esc"] })) {
+            Ok(value) => {
+                herdr::force_refresh();
+                json!({ "ok": true, "result": value }).to_string()
+            }
+            Err(error) => error_json(error),
+        }
+    }
+
+    /// Kills an agent by closing its herdr pane / Herdr.app terminal.
+    pub fn kill_agent(target: String) -> String {
+        if let Some(addr) = herdr::hc_address_for_target(&target) {
+            return match herdr::hc_kill(&addr) {
+                Ok(value) => {
+                    herdr::force_refresh();
+                    json!({ "ok": true, "result": value }).to_string()
+                }
+                Err(error) => error_json(error),
+            };
+        }
+        let snapshot = match herdr::snapshot() {
+            Ok(v) => v,
+            Err(error) => return error_json(error),
+        };
+        let pane_id = snapshot
+            .get("agents")
+            .and_then(Value::as_array)
+            .and_then(|list| {
+                list.iter()
+                    .find(|a| a.get("name").and_then(Value::as_str) == Some(target.as_str()))
+                    .and_then(|a| a.get("pane_id").and_then(Value::as_str))
+                    .map(str::to_owned)
+            });
+        let Some(pane_id) = pane_id else {
+            return error_json(format!("agent_not_found: {target}"));
+        };
+        match herdr::rpc("pane.close", json!({ "pane_id": pane_id })) {
+            Ok(value) => {
+                herdr::force_refresh();
+                json!({ "ok": true, "result": value }).to_string()
+            }
+            Err(error) => error_json(error),
+        }
+    }
+
+    /// Lists subdirectories under `path` (default: home) for selecting a
+    /// project folder when starting a new agent.
+    pub fn list_folders(path: String, limit: u32) -> String {
+        let base = if path.trim().is_empty() {
+            herdr::home_dir()
+        } else {
+            PathBuf::from(path.trim())
+        };
+        let base = if base.is_file() {
+            base.parent().map(|p| p.to_path_buf()).unwrap_or_else(herdr::home_dir)
+        } else {
+            base
+        };
+        let entries = match std::fs::read_dir(&base) {
+            Ok(e) => e,
+            Err(error) => return error_json(format!("read {}: {error}", base.display())),
+        };
+        let mut dirs: Vec<Value> = entries
+            .flatten()
+            .filter_map(|entry| {
+                let meta = entry.metadata().ok()?;
+                if !meta.is_dir() {
+                    return None;
+                }
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || name == "node_modules" || name == "target" {
+                    return None;
+                }
+                Some(json!({
+                    "name": name,
+                    "path": entry.path().display().to_string(),
+                }))
+            })
+            .collect();
+        dirs.sort_by(|a, b| {
+            a.get("name").and_then(Value::as_str).unwrap_or("")
+                .cmp(b.get("name").and_then(Value::as_str).unwrap_or(""))
+        });
+        dirs.truncate(limit.max(1).min(200) as usize);
+        json!({
+            "ok": true,
+            "path": base.display().to_string(),
+            "parent": base.parent().map(|p| p.display().to_string()),
+            "folders": dirs,
+        })
+        .to_string()
+    }
+
+    /// Creates a new herdr pane in `cwd` by splitting the focused pane (or an
+    /// explicit target pane) and returns the new pane id.
+    pub fn create_pane(cwd: String, target_pane_id: String) -> String {
+        let snapshot = match herdr::snapshot() {
+            Ok(v) => v,
+            Err(error) => return error_json(error),
+        };
+        let target = if !target_pane_id.trim().is_empty() {
+            Some(target_pane_id.trim().to_owned())
+        } else {
+            snapshot
+                .get("panes")
+                .and_then(Value::as_array)
+                .and_then(|panes| {
+                    panes
+                        .iter()
+                        .find(|p| p.get("focused").and_then(Value::as_bool) == Some(true))
+                        .or_else(|| panes.first())
+                        .and_then(|p| p.get("pane_id").and_then(Value::as_str))
+                        .map(str::to_owned)
+                })
+        };
+        let Some(target) = target else {
+            return error_json("no herdr pane available to split");
+        };
+        let params = json!({
+            "target_pane_id": target,
+            "direction": "right",
+            "cwd": if cwd.trim().is_empty() { Value::Null } else { json!(cwd.trim()) },
+            "focus": false,
+        });
+        match herdr::rpc("pane.split", params) {
+            Ok(value) => {
+                herdr::force_refresh();
+                let pane_id = value
+                    .get("pane")
+                    .and_then(|p| p.get("pane_id"))
+                    .cloned()
+                    .or_else(|| value.get("pane_id").cloned())
+                    .or_else(|| value.pointer("/result/pane_id").cloned());
+                json!({ "ok": true, "paneId": pane_id, "result": value }).to_string()
+            }
+            Err(error) => error_json(error),
+        }
+    }
+
+    /// Runs `herdr server` when no server/socket is available, without
+    /// restarting an existing one. Used by the connector before polling.
+    pub fn ensure_herdr() -> String {
+        if herdr::snapshot().is_ok() {
+            return json!({ "ok": true, "started": false }).to_string();
+        }
+        let socket = herdr::socket_path();
+        if socket.exists() {
+            return json!({ "ok": false, "started": false, "error": "herdr socket exists but does not answer" }).to_string();
+        }
+        match std::process::Command::new("herdr")
+            .arg("server")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        {
+            Ok(_) => {
+                for _ in 0..20 {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    if herdr::snapshot().is_ok() {
+                        return json!({ "ok": true, "started": true }).to_string();
+                    }
+                }
+                json!({ "ok": false, "started": true, "error": "herdr server started but did not answer yet" }).to_string()
+            }
+            Err(error) => json!({ "ok": false, "started": false, "error": format!("could not start herdr: {error}") }).to_string(),
         }
     }
 

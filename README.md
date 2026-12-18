@@ -141,6 +141,21 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
 - **主题 / 显示风格**：设置页 `Appearance` 支持 **Default（默认石墨实色）/ Frosted（磨砂半透明 + backdrop 模糊）/
   Glass（系统 Liquid Glass + 更强模糊与高光描边）** 三种风格；选择持久化到 `settings.displayStyle`，
   窗口背景、环境光晕、标题栏、侧栏、卡片、浮层、输入框、终端、Timeline、Edge HUD 同步切换。
+- **通知闭环**：`Notifications` 接入桌面 / iOS / Web；Agent 从任意状态进入 `blocked` / `done` 时弹出系统通知
+  （标题 + 摘要/问题，静音跟随 Sound 开关），点击通知自动切到对应 host 与 Agent；Dock/主屏 badge 显示阻塞数；
+  设置页新增 Notifications 开关与系统权限状态；内置 Relay Web UI 同步支持浏览器通知与点击定位。
+- **附件发送**：Composer 新增文件/图片按钮、粘贴与拖拽上传、附件 chip（名称/大小/移除）；本机保存到
+  `~/.config/nsh-one/attachments/<agent>/`，远端 Connector 保存到 `~/.cache/one-node/attachments/<agent>/`
+  并在 24 小时后清理；提示词自动附带本地附件路径；单文件 8 MB、总计 12 MB、最多 12 个；Web UI 同步支持。
+- **Stop / Kill Agent**：Agent 头部新增 Stop（Escape）与 Kill（关闭 herdr pane / `hc kill` / 远端
+  `pane.close`）按钮，Kill 前显示高风险确认弹窗；本机与远端/Connector/桌面 publisher 全链路支持。
+- **Connector 安装运维**：`ons-connector pair/status/doctor/unpair/update/install-service/uninstall-service/run`，
+  配置持久化到 `connector.json`（0600）；启动时自动拉起未运行的 herdr server（不重启已有 server）；
+  systemd user unit 带 `MemoryMax=200M`、`CPUQuota=25%`、`NoNewPrivileges=true`；
+  `ons-relay` 提供 `/install.sh`、`/i/<invite>`、`/v1/connector`、`/v1/connector.sha256` 一键安装并校验 SHA-256。
+- **目录新建 Agent / Bots 唤醒 / Omp**：Router 新增目录浏览器（本机与远端 `folders`），可在指定目录
+  `pane.split` + `agent.start` 创建新 Agent；Bots 离线卡片支持点击唤醒（本机或远端 `start_agent`）；
+  Omp 会话沿用 Pi 兼容 JSONL 解析，写入 `~/.omp/agent/sessions/<project>/`。
 - **Pi 会话实时 Chat**：`ons-native` 新增 Pi JSONL 解析器，定位 `~/.pi/agent/sessions/--<cwd>--/*.jsonl`，
   支持 `thinking` / `toolCall` / `toolResult` 富块、`edit` diff 文件卡、token/context 元数据与增量缓存
   （`hit/append/miss`）；Chat 视图每 1.4s 读取增量更新，Pi 会话无需等待即可实时出现。

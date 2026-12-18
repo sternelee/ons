@@ -1,6 +1,6 @@
 // One's client state: live herdr snapshot polling, inbox queue, 1.5s undo
 // buffer, bots, local-session chat, terminal reads and recaps.
-import { signal, type Signal } from "nsh";
+import { Notifications, Picker, signal, type Signal } from "nsh";
 import { asDisplayStyle, setDisplayStyle, type DisplayStyle } from "./theme";
 import { One } from "ons-native";
 import {
@@ -35,6 +35,7 @@ import {
   type HistoryEntry,
   type LlmConfig,
   type MediaImage,
+  type OutgoingAttachment,
   type PendingSend,
   type PlatformInfo,
   type RemoteInfo,
@@ -259,6 +260,7 @@ function defaultState(): PersistedState {
       edgeX: undefined,
       edgeY: undefined,
       displayStyle: "default",
+      notificationsEnabled: true,
     },
   };
 }
@@ -286,6 +288,7 @@ function normalizeState(raw: unknown): PersistedState {
       edgeX: typeof value.settings?.edgeX === "number" ? value.settings.edgeX : undefined,
       edgeY: typeof value.settings?.edgeY === "number" ? value.settings.edgeY : undefined,
       displayStyle: asDisplayStyle(value.settings?.displayStyle),
+      notificationsEnabled: value.settings?.notificationsEnabled !== false,
     },
   };
 }
@@ -356,6 +359,12 @@ export interface OneStore {
   routerResult: Signal<RouteDecision | null>;
   routerBusy: Signal<boolean>;
   routerError: Signal<string | null>;
+  routerFolder: Signal<string>;
+  routerFolderPath: Signal<string>;
+  routerFolderParent: Signal<string | null>;
+  routerFolders: Signal<Array<{ name: string; path: string }>>;
+  routerFolderLoading: Signal<boolean>;
+  browseRouterFolder: (path?: string) => void;
   platform: Signal<PlatformInfo>;
   pointPath: Signal<string | null>;
   captureBusy: Signal<boolean>;
@@ -386,7 +395,7 @@ export interface OneStore {
   selectAgent: (name: string) => void;
   backToInbox: () => void;
   setView: (view: "chat" | "terminal") => void;
-  queueSend: (agent: Agent | null, kind: "keys" | "prompt", value: string, label: string, inboxKey?: string) => void;
+  queueSend: (agent: Agent | null, kind: "keys" | "prompt", value: string, label: string, inboxKey?: string, attachments?: OutgoingAttachment[]) => void;
   flushPending: () => void;
   cancelPending: () => void;
   quickReply: (key: string) => void;
@@ -400,6 +409,7 @@ export interface OneStore {
   makeBot: (agent: Agent) => void;
   removeBot: (id: string) => void;
   togglePin: (id: string) => void;
+  wakeBot: (bot: Bot) => void;
   acceptRecapStep: () => void;
   showToast: (text: string) => void;
   toggleDemo: () => void;
@@ -432,6 +442,23 @@ export interface OneStore {
   saveMemory: () => void;
   syncMemoryAgents: () => void;
   toggleSound: () => void;
+  draftAttachments: Signal<OutgoingAttachment[]>;
+  attachmentBusy: Signal<boolean>;
+  addDraftFiles: (items: Array<{ file: File | null; name: string; type: string; size: number; status?: string }>) => void;
+  addDraftUris: (uris: string[]) => void;
+  pickAttachments: (imagesOnly?: boolean) => void;
+  removeDraftAttachment: (id: string) => void;
+  clearDraftAttachments: () => void;
+  notificationPermission: Signal<string>;
+  refreshNotificationPermission: () => void;
+  requestNotificationPermission: () => void;
+  toggleNotifications: () => void;
+  killConfirm: Signal<Agent | null>;
+  stoppingAgent: Signal<string | null>;
+  stopAgent: (agent: Agent) => void;
+  requestKillAgent: (agent: Agent) => void;
+  cancelKillAgent: () => void;
+  confirmKillAgent: () => void;
   connectRelay: (url?: string, token?: string) => void;
   disconnectRelay: () => void;
   selectRelayHost: (hostId: string) => void;
@@ -527,6 +554,11 @@ export function createStore(): OneStore {
   const options = signal<QuickOption[]>([]);
   const recap = signal<Recap | null>(null);
   const draft = signal<string>("");
+  const draftAttachments = signal<OutgoingAttachment[]>([]);
+  const attachmentBusy = signal(false);
+  const notificationPermission = signal<string>("default");
+  const killConfirm = signal<Agent | null>(null);
+  const stoppingAgent = signal<string | null>(null);
   const pending = signal<PendingSend | null>(null);
   const shellConfirm = signal<{ agent: Agent; text: string; inboxKey?: string } | null>(null);
   const toast = signal<string | null>(null);
@@ -572,6 +604,11 @@ export function createStore(): OneStore {
   const routerResult = signal<RouteDecision | null>(null);
   const routerBusy = signal(false);
   const routerError = signal<string | null>(null);
+  const routerFolder = signal<string>("");
+  const routerFolderPath = signal<string>("");
+  const routerFolderParent = signal<string | null>(null);
+  const routerFolders = signal<Array<{ name: string; path: string }>>([]);
+  const routerFolderLoading = signal(false);
   const platform = signal<PlatformInfo>({
     platform: "",
     isMacos: false,
@@ -735,6 +772,7 @@ export function createStore(): OneStore {
     localSnap.set(parsed);
     if (!showLocalSource()) return;
     snap.set(parsed);
+    observeAgentStatus(normalizeAgents(parsed), "local");
     const current = queue();
     if (inboxIndex() >= current.length) inboxIndex.set(current.length === 0 ? 0 : current.length - 1);
     if (screen() === "agent") {
@@ -1121,6 +1159,226 @@ export function createStore(): OneStore {
     if (name) refreshDetail(name, next === "chat");
   };
 
+  const notificationSeen = new Map<string, string>();
+  const notificationScope = (): string => (remoteMode() ? (relayHostId() || "remote") : "local");
+  const notificationTitle = (agent: Agent): string => threadTitle(agent, state().recaps[agent.name] ?? null);
+  const notificationBody = (agent: Agent): string => {
+    const saved = state().recaps[agent.name];
+    if (saved?.summary) return saved.summary.slice(0, 180);
+    if (agent.status === "blocked") return `${agent.kind} is waiting for your answer in ${projectName(agent.cwd)}`;
+    return `Finished in ${projectName(agent.cwd)}`;
+  };
+  const pushBadge = () => {
+    const count = queue().filter((a) => a.status === "blocked").length;
+    Notifications.setBadge(count).catch(() => {});
+  };
+  const observeAgentStatus = (list: Agent[], scope: string) => {
+    for (const agent of list) {
+      if (!agent.name || agent.name.startsWith("demo-")) continue;
+      const key = `${scope}:${agent.name}`;
+      const prev = notificationSeen.get(key);
+      notificationSeen.set(key, agent.status);
+      if (!prev || prev === agent.status) continue;
+      if (agent.status !== "blocked" && agent.status !== "done") continue;
+      if (state().settings.notificationsEnabled === false) continue;
+      if (notificationPermission() === "denied" || notificationPermission() === "unavailable") continue;
+      const title = `${notificationTitle(agent)} · ${agent.status === "blocked" ? "Needs you" : "Finished"}`;
+      const body = notificationBody(agent);
+      const id = `agent:${scope}:${encodeURIComponent(agent.name)}`;
+      const attempt = () => Notifications.show({
+        id,
+        title,
+        body,
+        silent: !state().settings.soundEnabled,
+      }).catch(() => false);
+      if (notificationPermission() === "default") {
+        Notifications.requestPermission()
+          .then((permission) => {
+            notificationPermission.set(permission);
+            if (permission === "granted") attempt();
+          })
+          .catch(() => {});
+      } else if (notificationPermission() === "granted") {
+        attempt();
+      }
+    }
+    pushBadge();
+  };
+  const refreshNotificationPermission = () => {
+    Notifications.permission()
+      .then((permission) => notificationPermission.set(permission))
+      .catch(() => notificationPermission.set("unavailable"));
+  };
+  const requestNotificationPermission = () => {
+    refreshNotificationPermission();
+    Notifications.requestPermission()
+      .then((permission) => {
+        notificationPermission.set(permission);
+        if (permission === "granted") showToast("Notifications enabled");
+        else showToast(`Notifications ${permission}`);
+      })
+      .catch((error) => {
+        notificationPermission.set("unavailable");
+        showToast(`Notifications unavailable: ${String(error)}`);
+      });
+  };
+  const toggleNotifications = () => {
+    const prev = state();
+    const next = prev.settings.notificationsEnabled === false;
+    state.set({ ...prev, settings: { ...prev.settings, notificationsEnabled: next } });
+    persist();
+    if (next) requestNotificationPermission();
+    else {
+      Notifications.closeAll().catch(() => {});
+      Notifications.setBadge(0).catch(() => {});
+      showToast("Notifications off");
+    }
+  };
+  const bytesToBase64 = (bytes: Uint8Array): string => {
+    let binary = "";
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + step));
+    }
+    return btoa(binary);
+  };
+  const addDraftFiles = (items: Array<{ file: File | null; name: string; type: string; size: number; status?: string }>) => {
+    if (!items.length) return;
+    attachmentBusy.set(true);
+    void (async () => {
+      const next = [...draftAttachments()];
+      let total = next.reduce((sum, a) => sum + a.size, 0);
+      for (const item of items) {
+        if (!item.file || item.status === "tooLarge") {
+          showToast(`${item.name} is too large to attach`);
+          continue;
+        }
+        if (next.length >= 12) {
+          showToast("At most 12 attachments");
+          break;
+        }
+        if (item.size > 8 * 1024 * 1024) {
+          showToast(`${item.name} is larger than 8 MB`);
+          continue;
+        }
+        if (total + item.size > 12 * 1024 * 1024) {
+          showToast("Attachments exceed the 12 MB total limit");
+          continue;
+        }
+        try {
+          const buffer = await item.file.arrayBuffer();
+          const dataBase64 = bytesToBase64(new Uint8Array(buffer));
+          next.push({
+            id: `att-${Date.now()}-${next.length}-${Math.random().toString(36).slice(2, 7)}`,
+            name: item.name || "attachment",
+            type: item.type || "application/octet-stream",
+            size: item.size,
+            dataBase64,
+          });
+          total += item.size;
+        } catch (error) {
+          showToast(`Could not read ${item.name}: ${String(error)}`);
+        }
+      }
+      draftAttachments.set(next);
+      attachmentBusy.set(false);
+    })();
+  };
+  const addDraftUris = (uris: string[]) => {
+    if (!uris.length) return;
+    attachmentBusy.set(true);
+    void (async () => {
+      const pendingFiles: OutgoingAttachment[] = [];
+      let total = draftAttachments().reduce((sum, a) => sum + a.size, 0);
+      for (const uri of uris) {
+        const path = uri.startsWith("file://") ? decodeURIComponent(uri.slice(7)) : uri;
+        if (!path) continue;
+        const res = parseJson<{ ok: boolean; name?: string; type?: string; size?: number; dataBase64?: string; error?: string }>(
+          One.readFileAttachment(path, 8 * 1024 * 1024),
+          { ok: false, error: "bad response" },
+        );
+        if (!res.ok || !res.dataBase64) {
+          showToast(res.error || `Could not read ${path}`);
+          continue;
+        }
+        const size = res.size ?? 0;
+        if (pendingFiles.length + draftAttachments().length >= 12) {
+          showToast("At most 12 attachments");
+          break;
+        }
+        if (total + size > 12 * 1024 * 1024) {
+          showToast("Attachments exceed the 12 MB total limit");
+          continue;
+        }
+        pendingFiles.push({
+          id: `att-${Date.now()}-${pendingFiles.length}-${Math.random().toString(36).slice(2, 7)}`,
+          name: res.name || "attachment",
+          type: res.type || "application/octet-stream",
+          size,
+          dataBase64: res.dataBase64,
+        });
+        total += size;
+      }
+      if (pendingFiles.length > 0) draftAttachments.set([...draftAttachments(), ...pendingFiles]);
+      attachmentBusy.set(false);
+    })();
+  };
+  const pickAttachments = (imagesOnly = false) => {
+    if (attachmentBusy()) return;
+    const pick = imagesOnly
+      ? Picker.pickImages({ multiple: true, limit: 12, maxDimension: 2400 })
+        .then((picked) => picked.map((p) => ({ file: p.file, name: p.file.name || "image.jpg", type: p.file.type || "image/jpeg", size: p.file.size })))
+      : Picker.pickFiles({ multiple: true, limit: 12, maxSize: 8 * 1024 * 1024 })
+        .then((picked) => picked.map((p) => ({ file: p.file, name: p.name, type: p.type, size: p.size, status: p.status })));
+    pick
+      .then((items) => addDraftFiles(items))
+      .catch((error) => showToast(`Picker unavailable: ${String(error)}`));
+  };
+  const removeDraftAttachment = (id: string) => {
+    draftAttachments.set(draftAttachments().filter((a) => a.id !== id));
+  };
+  const clearDraftAttachments = () => draftAttachments.set([]);
+
+  const performAgentAction = (agent: Agent, action: "stop" | "kill") => {
+    if (agent.name.startsWith("demo-")) {
+      showToast(`${action === "kill" ? "Killed" : "Stopped"} demo agent ${agent.name}`);
+      return;
+    }
+    if (stoppingAgent()) return;
+    stoppingAgent.set(agent.name);
+    const done = (ok: boolean, error?: string) => {
+      stoppingAgent.set(null);
+      if (!ok) {
+        showToast(`Could not ${action} ${agent.name}: ${error || "unknown error"}`);
+        return;
+      }
+      showToast(`${action === "kill" ? "Killed" : "Stopped"} ${agent.name}`);
+      refresh(true);
+      if (selected() === agent.name && action === "kill") {
+        selected.set(null);
+        screen.set("inbox");
+      }
+    };
+    if (remoteMode()) {
+      sendRelayCommand({ action: action === "kill" ? "kill_agent" : "stop_agent", agent: agent.name }, (msg) => {
+        setTimeout(() => done(msg.ok === true, msg.error), 250);
+      });
+      return;
+    }
+    const raw = action === "kill" ? One.killAgent(agent.name) : One.stopAgent(agent.name);
+    const res = parseJson<{ ok: boolean; error?: string }>(raw, { ok: false, error: "bad response" });
+    setTimeout(() => done(res.ok, res.error), 250);
+  };
+  const stopAgent = (agent: Agent) => performAgentAction(agent, "stop");
+  const requestKillAgent = (agent: Agent) => killConfirm.set(agent);
+  const cancelKillAgent = () => killConfirm.set(null);
+  const confirmKillAgent = () => {
+    const item = killConfirm();
+    if (!item) return;
+    killConfirm.set(null);
+    performAgentAction(item, "kill");
+  };
+
   const flushPending = () => {
     const item = pending();
     if (!item) return;
@@ -1156,9 +1414,10 @@ export function createStore(): OneStore {
     };
 
     if (remoteMode() && !item.agent.startsWith("demo-")) {
+      const attachments = (item.attachments ?? []).map(({ name, type, size, dataBase64 }) => ({ name, type, size, dataBase64 }));
       const payload = item.kind === "keys"
         ? { action: "send_keys", agent: item.agent, keys: [item.value] }
-        : { action: "prompt", agent: item.agent, text: item.value };
+        : { action: "prompt", agent: item.agent, text: item.value, attachments };
       sendRelayCommand(payload, (msg) => {
         if (!msg.ok) {
           showToast(`Could not send: ${msg.error ?? "unknown error"}`);
@@ -1174,8 +1433,9 @@ export function createStore(): OneStore {
 
     let message = "";
     if (item.agent.startsWith("demo-")) {
+      const count = (item.attachments ?? []).length;
       if (item.kind === "keys") message = `Sent ${item.label} to ${item.agent}`;
-      else message = `Sent to ${item.agent}`;
+      else message = `Sent to ${item.agent}${count > 0 ? ` with ${count} attachment${count === 1 ? "" : "s"}` : ""}`;
     } else if (item.kind === "keys") {
       const res = parseJson<{ ok: boolean; error?: string }>(One.sendKeys(item.target, JSON.stringify([item.value])), { ok: false, error: "bad response" });
       if (!res.ok) {
@@ -1183,6 +1443,17 @@ export function createStore(): OneStore {
         return;
       }
       message = `Sent ${item.label} to ${item.agent}`;
+    } else if ((item.attachments ?? []).length > 0) {
+      const payload = (item.attachments ?? []).map(({ name, type, size, dataBase64 }) => ({ name, type, size, dataBase64 }));
+      const res = parseJson<{ ok: boolean; error?: string }>(
+        One.sendPromptWithAttachments(item.target, item.value, JSON.stringify(payload)),
+        { ok: false, error: "bad response" },
+      );
+      if (!res.ok) {
+        showToast(`Could not send: ${res.error ?? "unknown error"}`);
+        return;
+      }
+      message = `Sent to ${item.agent} with ${payload.length} attachment${payload.length === 1 ? "" : "s"}`;
     } else {
       const res = parseJson<{ ok: boolean; error?: string }>(One.sendPrompt(item.target, item.value), { ok: false, error: "bad response" });
       if (!res.ok) {
@@ -1208,22 +1479,15 @@ export function createStore(): OneStore {
     value: string,
     label: string,
     archiveKey?: string,
+    attachments?: OutgoingAttachment[],
   ) => {
     if (!agent) return;
-    if (!value.trim() && kind === "prompt") return;
+    if (!value.trim() && kind === "prompt" && (attachments ?? []).length === 0) return;
     if (pending()) {
       // Flush the previous one immediately so no reply is silently replaced.
       if (pendingTimer !== undefined) clearTimeout(pendingTimer);
       pendingTimer = undefined;
-      const previous = pending();
-      pending.set(null);
-      if (previous) {
-        if (previous.kind === "keys" && !previous.agent.startsWith("demo-")) {
-          One.sendKeys(previous.target, JSON.stringify([previous.value]));
-        } else if (previous.kind === "prompt" && !previous.agent.startsWith("demo-")) {
-          One.sendPrompt(previous.target, previous.value);
-        }
-      }
+      flushPending();
     }
     pendingId += 1;
     const id = pendingId;
@@ -1235,6 +1499,7 @@ export function createStore(): OneStore {
       value,
       label,
       inboxKey: archiveKey,
+      attachments: attachments && attachments.length > 0 ? [...attachments] : undefined,
       deadline: Date.now() + 1500,
     };
     pending.set(item);
@@ -1430,17 +1695,18 @@ export function createStore(): OneStore {
   const sendDraft = () => {
     if (acceptComposer()) return;
     const text = draft();
-    if (!text.trim()) return;
+    const files = draftAttachments();
+    if (!text.trim() && files.length === 0) return;
     const { agent, archiveKey } = currentTarget();
     if (!agent) {
       showToast("No agent selected");
       return;
     }
-    if (text.startsWith("!")) {
+    if (files.length === 0 && text.startsWith("!")) {
       shellConfirm.set({ agent, text, inboxKey: archiveKey });
       return;
     }
-    if (text.trim().startsWith("/")) {
+    if (files.length === 0 && text.trim().startsWith("/")) {
       const command = text.trim();
       draft.set("");
       composerIndex.set(0);
@@ -1448,8 +1714,10 @@ export function createStore(): OneStore {
       sendDirectPrompt(command, command);
       return;
     }
-    queueSend(agent, "prompt", text, "reply", archiveKey);
+    const label = files.length > 0 ? `reply + ${files.length} file${files.length === 1 ? "" : "s"}` : "reply";
+    queueSend(agent, "prompt", text, label, archiveKey, files);
     draft.set("");
+    draftAttachments.set([]);
     composerIndex.set(0);
     composerDismissed.set(false);
   };
@@ -1681,6 +1949,51 @@ export function createStore(): OneStore {
     persist();
   };
 
+  const wakeBot = (bot: Bot) => {
+    const live = agents().find((a) => a.name === bot.name);
+    if (live) {
+      selectAgent(live.name);
+      return;
+    }
+    if (remoteMode()) {
+      sendRelayCommand({ action: "start_agent", name: bot.name, kind: bot.kind, cwd: bot.cwd }, (msg) => {
+        if (!msg.ok) {
+          showToast(`Could not wake ${bot.name}: ${msg.error ?? "unknown error"}`);
+          return;
+        }
+        showToast(`Waking ${bot.name}`);
+        setTimeout(() => refresh(true), 800);
+      });
+      return;
+    }
+    if (stoppingAgent()) return;
+    stoppingAgent.set(bot.name);
+    let paneId = "";
+    if (bot.cwd) {
+      const created = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.createPane(bot.cwd, ""), { ok: false });
+      if (created.ok && created.paneId) paneId = created.paneId;
+    }
+    if (!paneId) {
+      const free = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.freePane(), { ok: false });
+      if (free.ok && free.paneId) paneId = free.paneId;
+    }
+    if (!paneId) {
+      stoppingAgent.set(null);
+      showToast(`Could not wake ${bot.name}: no pane available`);
+      return;
+    }
+    const started = parseJson<{ ok: boolean; error?: string }>(One.startAgent(bot.name, bot.kind, paneId, "[]"), { ok: false });
+    setTimeout(() => {
+      stoppingAgent.set(null);
+      if (!started.ok) {
+        showToast(`Could not wake ${bot.name}: ${started.error ?? "unknown error"}`);
+        return;
+      }
+      showToast(`Woke ${bot.name} in ${projectName(bot.cwd)}`);
+      refresh(true);
+    }, 400);
+  };
+
   const acceptRecapStep = () => {
     const r = recap();
     if (r && r.nextSteps.length > 0) nextStep(r.nextSteps[0]);
@@ -1768,10 +2081,42 @@ export function createStore(): OneStore {
     return JSON.stringify({ agents: agentsPayload, pointAt: pointPath() ?? "" });
   };
 
+  const applyFolderList = (res: { ok?: boolean; path?: string; parent?: string | null; folders?: Array<{ name: string; path: string }>; error?: string }) => {
+    routerFolderLoading.set(false);
+    if (!res.ok) {
+      routerError.set(res.error || "Could not list folders");
+      return;
+    }
+    routerFolderPath.set(res.path || "");
+    routerFolderParent.set(typeof res.parent === "string" ? res.parent : null);
+    routerFolders.set(Array.isArray(res.folders) ? res.folders : []);
+    if (!routerFolder()) routerFolder.set(res.path || "");
+  };
+  const browseRouterFolder = (path?: string) => {
+    routerFolderLoading.set(true);
+    const target = path ?? routerFolderPath() ?? "";
+    if (remoteMode()) {
+      sendRelayCommand({ action: "folders", path: target }, (msg) => {
+        if (!msg.ok) {
+          routerFolderLoading.set(false);
+          routerError.set(msg.error || "Could not list remote folders");
+          return;
+        }
+        applyFolderList(msg.result || {});
+      });
+      return;
+    }
+    applyFolderList(parseJson<any>(One.listFolders(target, 200), { ok: false, error: "bad response" }));
+  };
   const openRouter = () => {
     routerError.set(null);
     routerResult.set(null);
     routerOpen.set(true);
+    if (!routerFolder()) {
+      const cur = selected() ? agents().find((a) => a.name === selected()) : null;
+      if (cur?.cwd) routerFolder.set(cur.cwd);
+    }
+    browseRouterFolder(routerFolder() || "");
   };
 
   const closeRouter = () => {
@@ -1834,15 +2179,44 @@ export function createStore(): OneStore {
       return;
     }
     if (decision.action === "new_agent") {
-      const free = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.freePane(), { ok: false });
-      if (!free.ok || !free.paneId) {
-        routerError.set(free.error ?? "No free herdr pane is available");
-        return;
-      }
       const kind = decision.suggestedKind || "claude";
       const name = `one-${Date.now().toString(36).slice(-4)}`;
+      const cwd = routerFolder().trim();
+      if (remoteMode()) {
+        closeRouter();
+        sendRelayCommand({ action: "start_agent", name, kind, cwd }, (msg) => {
+          if (!msg.ok) {
+            showToast(`Could not start agent: ${msg.error ?? "unknown error"}`);
+            return;
+          }
+          showToast(`Started ${name} (${kind})${cwd ? ` in ${projectName(cwd)}` : ""}`);
+          if (prompt) {
+            sendRelayCommand({ action: "prompt", agent: name, text: prompt }, (sent) => {
+              if (!sent.ok) showToast(`Started ${name}, but prompt failed: ${sent.error ?? "unknown error"}`);
+            });
+          }
+          refresh(true);
+        });
+        return;
+      }
+      let paneId = "";
+      if (cwd) {
+        const created = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.createPane(cwd, ""), { ok: false });
+        if (!created.ok || !created.paneId) {
+          routerError.set(created.error ?? "Could not create a pane in that folder");
+          return;
+        }
+        paneId = created.paneId;
+      } else {
+        const free = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.freePane(), { ok: false });
+        if (!free.ok || !free.paneId) {
+          routerError.set(free.error ?? "No free herdr pane is available");
+          return;
+        }
+        paneId = free.paneId;
+      }
       const started = parseJson<{ ok: boolean; error?: string }>(
-        One.startAgent(name, kind, free.paneId, "[]"),
+        One.startAgent(name, kind, paneId, "[]"),
         { ok: false },
       );
       if (!started.ok) {
@@ -1852,7 +2226,7 @@ export function createStore(): OneStore {
       closeRouter();
       refresh(true);
       const agent = agents().find((a) => a.name === name);
-      showToast(`Started ${name} (${kind})`);
+      showToast(`Started ${name} (${kind})${cwd ? ` in ${projectName(cwd)}` : ""}`);
       if (agent && prompt) {
         queueSend(agent, "prompt", prompt, "routed request", screen() === "inbox" ? inboxKey(agent) : undefined);
       } else {
@@ -2199,6 +2573,7 @@ export function createStore(): OneStore {
       snapshot,
       error: null,
     });
+    observeAgentStatus(normalizeAgents({ ok: true, connected: true, snapshot }), hostId);
     const current = queue();
     if (inboxIndex() >= current.length && current.length > 0) inboxIndex.set(current.length - 1);
     if (screen() === "agent") {
@@ -2516,9 +2891,25 @@ export function createStore(): OneStore {
       if (action === "prompt") {
         if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
         const text = String(msg.text || "");
-        const res = parseJson<{ ok: boolean; result?: any; error?: string }>(One.sendPrompt(agent.name, text), { ok: false });
+        const files = Array.isArray(msg.attachments) ? msg.attachments : [];
+        const raw = files.length > 0
+          ? One.sendPromptWithAttachments(agent.name, text, JSON.stringify(files))
+          : One.sendPrompt(agent.name, text);
+        const res = parseJson<{ ok: boolean; result?: any; error?: string; files?: any[] }>(raw, { ok: false });
         if (!res.ok) return { ok: false, error: res.error || "send failed" };
+        return { ok: true, result: { ok: true, result: res.result ?? {}, files: res.files ?? [] } };
+      }
+      if (action === "stop_agent" || action === "kill_agent") {
+        if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+        const raw = action === "kill_agent" ? One.killAgent(agent.name) : One.stopAgent(agent.name);
+        const res = parseJson<{ ok: boolean; result?: any; error?: string }>(raw, { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || `${action} failed` };
         return { ok: true, result: { ok: true, result: res.result ?? {} } };
+      }
+      if (action === "folders") {
+        const res = parseJson<{ ok: boolean; error?: string }>(One.listFolders(String(msg.path || ""), 200), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "could not list folders" };
+        return { ok: true, result: res };
       }
       if (action === "send_keys") {
         if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
@@ -2537,12 +2928,24 @@ export function createStore(): OneStore {
       if (action === "start_agent") {
         const name = String(msg.name || "");
         const kind = String(msg.kind || "");
-        const paneId = String(msg.paneId || msg.pane_id || "");
-        if (!name || !kind || !paneId) return { ok: false, error: "start_agent missing name/kind/paneId" };
+        let paneId = String(msg.paneId || msg.pane_id || "");
+        if (!name || !kind) return { ok: false, error: "start_agent missing name/kind" };
+        if (!paneId) {
+          const cwd = String(msg.cwd || "");
+          if (cwd) {
+            const created = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.createPane(cwd, ""), { ok: false });
+            if (!created.ok || !created.paneId) return { ok: false, error: created.error || "could not create pane" };
+            paneId = created.paneId;
+          } else {
+            const free = parseJson<{ ok: boolean; paneId?: string; error?: string }>(One.freePane(), { ok: false });
+            if (!free.ok || !free.paneId) return { ok: false, error: free.error || "no free pane" };
+            paneId = free.paneId;
+          }
+        }
         const args = Array.isArray(msg.args) ? msg.args : [];
         const res = parseJson<{ ok: boolean; result?: any; error?: string }>(One.startAgent(name, kind, paneId, JSON.stringify(args)), { ok: false });
         if (!res.ok) return { ok: false, error: res.error || "start failed" };
-        return { ok: true, result: { ok: true, result: res.result ?? {} } };
+        return { ok: true, result: { ok: true, result: res.result ?? {}, paneId } };
       }
       return { ok: false, error: `unsupported remote action: ${action}` };
     } catch (error) {
@@ -2659,7 +3062,7 @@ export function createStore(): OneStore {
         token,
         proto: 2,
         version: "0.10.0-nsh",
-        capabilities: ["herdr", "hc", "messages", "web", "timeline", "media"],
+        capabilities: ["herdr", "hc", "messages", "web", "timeline", "media", "attachments", "stop", "kill", "folders"],
       }));
     };
     ws.onmessage = (event) => {
@@ -2752,6 +3155,26 @@ export function createStore(): OneStore {
       }),
     );
     platformRefresh(true);
+    refreshNotificationPermission();
+    try {
+      Notifications.on("press", (press) => {
+        const id = String(press?.id || "");
+        if (!id.startsWith("agent:")) {
+          backToInbox();
+          return;
+        }
+        const rest = id.slice("agent:".length);
+        const split = rest.indexOf(":");
+        if (split < 0) return;
+        const scope = rest.slice(0, split);
+        const name = decodeURIComponent(rest.slice(split + 1));
+        if (scope !== "local" && scope !== notificationScope()) {
+          const host = relayHosts().find((h) => h.hostId === scope);
+          if (host) selectRelayHost(scope);
+        }
+        selectAgent(name);
+      });
+    } catch {}
     loadRemote();
     loadMemory();
     const savedSettings = state().settings;
@@ -2815,6 +3238,11 @@ export function createStore(): OneStore {
     options,
     recap,
     draft,
+    draftAttachments,
+    attachmentBusy,
+    notificationPermission,
+    killConfirm,
+    stoppingAgent,
     pending,
     shellConfirm,
     toast,
@@ -2853,6 +3281,12 @@ export function createStore(): OneStore {
     routerResult,
     routerBusy,
     routerError,
+    routerFolder,
+    routerFolderPath,
+    routerFolderParent,
+    routerFolders,
+    routerFolderLoading,
+    browseRouterFolder,
     platform,
     remote,
     remoteBusy,
@@ -2897,6 +3331,7 @@ export function createStore(): OneStore {
     makeBot,
     removeBot,
     togglePin,
+    wakeBot,
     acceptRecapStep,
     showToast,
     toggleDemo,
@@ -2929,6 +3364,18 @@ export function createStore(): OneStore {
     saveMemory,
     syncMemoryAgents,
     toggleSound,
+    addDraftFiles,
+    addDraftUris,
+    pickAttachments,
+    removeDraftAttachment,
+    clearDraftAttachments,
+    refreshNotificationPermission,
+    requestNotificationPermission,
+    toggleNotifications,
+    stopAgent,
+    requestKillAgent,
+    cancelKillAgent,
+    confirmKillAgent,
     connectRelay,
     disconnectRelay,
     selectRelayHost,

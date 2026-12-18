@@ -12,6 +12,9 @@
     "nsh-icon-lucide": "^0.2.5"
   },
   "capabilities": {
+    "notifications": true,
+    "picker": true,
+    "clipboard": true,
     "windows": {
       "kinds": [
         "normal",

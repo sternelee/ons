@@ -181,7 +181,7 @@ export function AgentsView(props: { store: OneStore }) {
                       onPress={() => {
                         const a = live();
                         if (a) s.selectAgent(a.name);
-                        else s.showToast(`${bot().name} is offline on its machine`);
+                        else s.wakeBot(bot());
                       }}
                       style={{
                         flexDirection: "row",
@@ -199,7 +199,7 @@ export function AgentsView(props: { store: OneStore }) {
                       <View style={{ gap: 1 }}>
                         <Text style={{ fontSize: 12, fontWeight: "700", color: C.text }}>{bot().name}</Text>
                         <Text style={{ fontSize: 10, color: live() ? "#9BE7B7" : C.muted }}>
-                          {live() ? `${live()!.kind} · online` : "sleeping · offline"}
+                          {live() ? `${live()!.kind} · online` : "sleeping · tap to wake"}
                         </Text>
                       </View>
                       <Lucide icon={AppIcons.Star} size={12} color={bot().pinned ? C.amber : C.faint} />

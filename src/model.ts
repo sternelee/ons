@@ -89,6 +89,7 @@ export interface PersistedState {
     edgeX?: number;
     edgeY?: number;
     displayStyle?: DisplayStyle;
+    notificationsEnabled?: boolean;
   };
 }
 
@@ -291,6 +292,14 @@ export interface QuickOption {
   label: string;
 }
 
+export interface OutgoingAttachment {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  dataBase64: string;
+}
+
 export interface PendingSend {
   id: number;
   agent: string;
@@ -299,6 +308,7 @@ export interface PendingSend {
   value: string;
   label: string;
   inboxKey?: string;
+  attachments?: OutgoingAttachment[];
   deadline: number;
 }
 

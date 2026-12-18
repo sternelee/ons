@@ -506,3 +506,23 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   并用 `lastBoundsKey / requestedBounds` 区分程序化扩展与用户拖动，程序化 setBounds 触发的 boundsChange
   不再回写 anchor；空间不足时根据左右空间选择扩展方向（保持快捷条屏幕位置固定）。
 - UI 测试补充 `edgePanelFitsAbove` 上/下翻转断言。
+
+
+## 9. 与官网对齐 P0 实现（2026-12）
+
+- **通知闭环**：`src/store.ts` 接入 NSH `Notifications`，按 `host:agent` 跟踪状态变化，
+  仅在 `blocked` / `done` 转移时通知；点击 `agent:<scope>:<name>` 通知切换 relay host 并选中 Agent；
+  设置持久化 `settings.notificationsEnabled`，badge 显示阻塞数；Web UI 使用浏览器 Notification API。
+- **附件**：`ext/ons-native/src/attachments.rs` 解码 base64、校验 8 MB/12 MB/12 个限制、0600 写入并保留
+  24h 清理；`One.sendPromptWithAttachments` 与 Connector `prompt.attachments` 把路径追加到提示词；
+  Composer 支持 Picker、粘贴、拖拽、附件 chip；`read_file_attachment` 读取拖入的 `file:` URL。
+- **Stop / Kill**：`One.stopAgent`（Escape）与 `One.killAgent`（herdr `pane.close` / `hc kill`）；
+  Connector `stop_agent` / `kill_agent`；桌面 publisher 同动作；UI 带 Kill 确认弹窗。
+- **Connector 运维**：配置 `connector.json` + `pair/status/doctor/unpair/update`；Linux systemd user unit；
+  `ensure_herdr` 只在 socket 不存在时启动 `herdr server`；Relay 内嵌 `/install.sh`、`/i/<invite>`、
+  `/v1/connector`、`/v1/connector.sha256`，安装脚本下载后校验 SHA-256、缺 herdr 时安装、自动配对并安装服务。
+- **目录新建 / Bots 唤醒 / Omp**：`One.listFolders` / `One.createPane`，Connector `folders` 与无 paneId 的
+  `start_agent`（自动找空闲 pane 或 split）；Router 目录浏览器；`wakeBot` 本机/远端重新启动；
+  `session.rs` 的 `omp_pick_latest` 用 Pi 兼容解析器读取 `~/.omp/agent/sessions`。
+- **仍受限项**：移动端语音需要 NSH 移动端音频录制 API（当前 NSH 仅提供播放）；Notch 形态需要后续单独设计；
+  Rex/Orca/CMUX 与 OpenCode SQLite 导出仍需各运行时适配器。

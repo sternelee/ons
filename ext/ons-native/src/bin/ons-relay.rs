@@ -25,6 +25,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use ons_native::ws::{self, WsReader, WsWriter};
 
@@ -167,6 +168,98 @@ fn send_http(stream: &mut TcpStream, status: &str, content_type: &str, body: &st
     let _ = stream.flush();
 }
 
+fn send_http_bytes(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(body);
+    let _ = stream.flush();
+}
+
+fn connector_binary() -> Option<Vec<u8>> {
+    if let Ok(path) = env::var("ONS_CONNECTOR_BIN") {
+        if let Ok(bytes) = std::fs::read(path) {
+            return Some(bytes);
+        }
+    }
+    let exe = env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    for name in ["ons-connector", "ons-connector.exe"] {
+        let candidate = dir.join(name);
+        if let Ok(bytes) = std::fs::read(&candidate) {
+            return Some(bytes);
+        }
+    }
+    None
+}
+
+fn connector_sha(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn platform_matches(query: &str) -> bool {
+    let os = query_param(query, "os").unwrap_or_default();
+    let arch = query_param(query, "arch").unwrap_or_default();
+    let host_os = std::env::consts::OS;
+    let host_arch = std::env::consts::ARCH;
+    let os_ok = os.is_empty() || os == host_os || (host_os == "macos" && os == "darwin");
+    let arch_ok = arch.is_empty()
+        || arch == host_arch
+        || (host_arch == "aarch64" && arch == "arm64")
+        || (host_arch == "x86_64" && arch == "x86_64");
+    os_ok && arch_ok
+}
+
+fn installer_script(relay_base: &str, sha: &str) -> String {
+    format!(r#"#!/bin/sh
+set -eu
+RELAY="${{ONS_RELAY_URL:-{relay_base}}}"
+TOKEN="${{ONS_RELAY_TOKEN:-}}"
+if [ -z "$TOKEN" ]; then
+  echo "Set ONS_RELAY_TOKEN to the relay access key, then run the command again." >&2
+  exit 2
+fi
+OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+ARCH="$(uname -m)"
+case "$ARCH" in arm64|aarch64) ARCH="arm64" ;; x86_64|amd64) ARCH="x86_64" ;; esac
+DIR="$HOME/.local/share/ons-connector"
+mkdir -p "$DIR"
+BIN="$DIR/ons-connector"
+echo "Downloading Ons connector from $RELAY ..."
+curl -fsSL "$RELAY/v1/connector?os=$OS&arch=$ARCH" -o "$BIN.tmp"
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL="$(sha256sum "$BIN.tmp" | awk '{{print $1}}')"
+else
+  ACTUAL="$(shasum -a 256 "$BIN.tmp" | awk '{{print $1}}')"
+fi
+EXPECTED="{sha}"
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "Checksum mismatch for connector download." >&2
+  rm -f "$BIN.tmp"
+  exit 1
+fi
+chmod 700 "$BIN.tmp"
+mv "$BIN.tmp" "$BIN"
+if ! command -v herdr >/dev/null 2>&1; then
+  echo "Installing herdr ..."
+  curl -fsSL https://herdr.dev/install.sh | sh
+fi
+HOST="${{ONS_HOST_ID:-$(hostname 2>/dev/null || echo connector)}}"
+NAME="${{ONS_NAME:-$HOST}}"
+"$BIN" pair --relay "$RELAY" --token "$TOKEN" --host-id "$HOST" --name "$NAME"
+if "$BIN" install-service >/dev/null 2>&1; then
+  "$BIN" status
+  echo "Ons connector installed as a systemd user service."
+  echo "If it stops when you log out, run: sudo loginctl enable-linger $USER"
+else
+  echo "systemd user service was not installed. Run the connector with:"
+  echo "  $BIN run"
+fi
+"#)
+}
+
 fn read_http_head(stream: &mut TcpStream) -> Result<(String, String, HashMap<String, String>), String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
     let mut buf = Vec::new();
@@ -260,6 +353,24 @@ fn handle_tcp(mut stream: TcpStream, state: Arc<RelayState>) {
         return;
     }
     let route = path.split('?').next().unwrap_or("/");
+    if method == "GET" && route.starts_with("/i/") {
+        let Some(bytes) = connector_binary() else {
+            send_http(&mut stream, "503 Service Unavailable", "text/plain; charset=utf-8", "ons-connector binary is not available beside ons-relay");
+            return;
+        };
+        let host = headers
+            .get("host")
+            .cloned()
+            .unwrap_or_else(|| "127.0.0.1:8787".to_owned());
+        let proto = headers
+            .get("x-forwarded-proto")
+            .cloned()
+            .unwrap_or_else(|| "http".to_owned());
+        let relay_base = format!("{}://{}", proto.trim(), host.trim());
+        let script = installer_script(&relay_base, &connector_sha(&bytes));
+        send_http(&mut stream, "200 OK", "text/x-shellscript; charset=utf-8", &script);
+        return;
+    }
     match (method.as_str(), route) {
         ("GET", "/") | ("GET", "/index.html") => {
             send_http(&mut stream, "200 OK", "text/html; charset=utf-8", WEB_UI);
@@ -281,6 +392,37 @@ fn handle_tcp(mut stream: TcpStream, state: Arc<RelayState>) {
         ("GET", "/api/hosts") => {
             let body = json!({ "ok": true, "hosts": state.host_summaries() }).to_string();
             send_http(&mut stream, "200 OK", "application/json", &body);
+        }
+        ("GET", "/v1/connector") => {
+            if !platform_matches(&path) {
+                send_http(&mut stream, "404 Not Found", "application/json", "{\"error\":\"connector build is for the relay host platform only\"}");
+                return;
+            }
+            match connector_binary() {
+                Some(bytes) => send_http_bytes(&mut stream, "200 OK", "application/octet-stream", &bytes),
+                None => send_http(&mut stream, "503 Service Unavailable", "application/json", "{\"error\":\"ons-connector binary is not next to ons-relay; set ONS_CONNECTOR_BIN\"}"),
+            }
+        }
+        ("GET", "/v1/connector.sha256") => match connector_binary() {
+            Some(bytes) => send_http(&mut stream, "200 OK", "text/plain; charset=utf-8", &connector_sha(&bytes)),
+            None => send_http(&mut stream, "503 Service Unavailable", "application/json", "{\"error\":\"connector binary unavailable\"}"),
+        },
+        ("GET", "/install.sh") | ("GET", "/i") | ("GET", "/i/") => {
+            let Some(bytes) = connector_binary() else {
+                send_http(&mut stream, "503 Service Unavailable", "text/plain; charset=utf-8", "ons-connector binary is not available beside ons-relay");
+                return;
+            };
+            let host = headers
+                .get("host")
+                .cloned()
+                .unwrap_or_else(|| "127.0.0.1:8787".to_owned());
+            let proto = headers
+                .get("x-forwarded-proto")
+                .cloned()
+                .unwrap_or_else(|| "http".to_owned());
+            let relay_base = format!("{}://{}", proto.trim(), host.trim());
+            let script = installer_script(&relay_base, &connector_sha(&bytes));
+            send_http(&mut stream, "200 OK", "text/x-shellscript; charset=utf-8", &script);
         }
         ("OPTIONS", _) => {
             let response = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: content-type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";

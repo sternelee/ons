@@ -134,6 +134,14 @@ function AgentBody(props: { store: OneStore }) {
             />
           </If>
           <Btn label="Focus" small onPress={() => a() && s.focusAgent(a()!)} />
+          <Btn
+            label={s.stoppingAgent() === a()?.name ? "Stopping…" : "Stop"}
+            small
+            tone="amber"
+            disabled={s.stoppingAgent() === a()?.name}
+            onPress={() => a() && s.stopAgent(a()!)}
+          />
+          <Btn label="Kill" small tone="danger" onPress={() => a() && s.requestKillAgent(a()!)} />
           <Btn label={s.timelineOpen() ? "Hide timeline" : "Timeline"} small tone={s.timelineOpen() ? "accent" : "ghost"} onPress={s.toggleTimeline} />
           <View style={{ flex: 1 }} />
           <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>
@@ -188,7 +196,13 @@ function AgentBody(props: { store: OneStore }) {
         </View>
       </If>
 
-      <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: C.bg, gap: 7 }}>
+      <View
+        onFileDrop={(e) => {
+          if (e.files.length > 0) s.addDraftFiles(e.files);
+          if (e.uris.length > 0) s.addDraftUris(e.uris);
+        }}
+        style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, backgroundColor: C.bg, gap: 7 }}
+      >
         <If when={pendingForAgent() !== null}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: "#5A4A2A" }}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.amber }} />
@@ -196,6 +210,46 @@ function AgentBody(props: { store: OneStore }) {
               Sending {pendingForAgent()?.label} to {pendingForAgent()?.agent} in 1.5s
             </Text>
             <Btn label="Esc · Take it back" tone="amber" small onPress={s.cancelPending} />
+          </View>
+        </If>
+
+        <If when={s.draftAttachments().length > 0 || s.attachmentBusy()}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <Each of={s.draftAttachments()} key={(a) => a.id}>
+              {(att) => (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    paddingLeft: 8,
+                    paddingRight: 4,
+                    paddingVertical: 4,
+                    borderRadius: 9,
+                    backgroundColor: C.card,
+                    borderWidth: 1,
+                    borderColor: C.border,
+                    maxWidth: 240,
+                  }}
+                >
+                  <Lucide icon={att().type.startsWith("image/") ? AppIcons.Image : AppIcons.Paperclip} size={12} color={C.accent} />
+                  <Text style={{ fontSize: 11, color: C.soft, numberOfLines: 1, flexShrink: 1 }}>{att().name}</Text>
+                  <Text style={{ fontSize: 9.5, color: C.faint }}>{att().size >= 1024 * 1024 ? `${(att().size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(att().size / 1024))} KB`}</Text>
+                  <View
+                    role="button"
+                    accessibilityLabel={`Remove attachment ${att().name}`}
+                    onPress={() => s.removeDraftAttachment(att().id)}
+                    hoverStyle={{ backgroundColor: C.hoverBg }}
+                    style={{ width: 20, height: 20, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Lucide icon={AppIcons.X} size={11} color={C.muted} />
+                  </View>
+                </View>
+              )}
+            </Each>
+            <If when={s.attachmentBusy()}>
+              <Text style={{ fontSize: 10.5, color: C.faint }}>Reading attachment…</Text>
+            </If>
           </View>
         </If>
 
@@ -238,9 +292,38 @@ function AgentBody(props: { store: OneStore }) {
           >
             <Lucide icon={AppIcons.Plus} size={17} color={C.soft} />
           </View>
+          <View
+            role="button"
+            accessibilityLabel="Attach files"
+            tooltip="Attach files (max 8 MB each)"
+            onPress={() => s.pickAttachments(false)}
+            hoverStyle={{ backgroundColor: C.hoverBg }}
+            activeStyle={{ opacity: 0.7 }}
+            style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          >
+            <Lucide icon={AppIcons.Paperclip} size={15} color={s.draftAttachments().length > 0 ? C.accent : C.soft} />
+          </View>
+          <View
+            role="button"
+            accessibilityLabel="Attach photos"
+            tooltip="Attach photos"
+            onPress={() => s.pickAttachments(true)}
+            hoverStyle={{ backgroundColor: C.hoverBg }}
+            activeStyle={{ opacity: 0.7 }}
+            style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          >
+            <Lucide icon={AppIcons.Image} size={15} color={C.soft} />
+          </View>
           <Input
             testID="composer-input"
             value={s.draft()}
+            onPaste={(e) => {
+              if (e.files.length > 0) {
+                s.addDraftFiles(e.files.map((f) => ({ file: f, name: f.name || "pasted-file", type: f.type || "application/octet-stream", size: f.size })));
+              }
+              if (e.uris.length > 0) s.addDraftUris(e.uris);
+              if (e.tooLarge.length > 0) s.showToast(`${e.tooLarge[0].name} is too large to attach`);
+            }}
             onChange={(e) => {
               s.setComposerInput(e.value);
               const cur = a();
@@ -278,7 +361,7 @@ function AgentBody(props: { store: OneStore }) {
           <View
             role="button"
             accessibilityLabel="Send"
-            disabled={s.draft().trim().length === 0}
+            disabled={s.draft().trim().length === 0 && s.draftAttachments().length === 0}
             onPress={s.sendDraft}
             hoverStyle={{ opacity: 0.88 }}
             activeStyle={{ opacity: 0.7 }}
@@ -289,10 +372,10 @@ function AgentBody(props: { store: OneStore }) {
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
-              backgroundColor: s.draft().trim().length > 0 ? "#EDEDF0" : "#3A3A3E",
+              backgroundColor: s.draft().trim().length > 0 || s.draftAttachments().length > 0 ? "#EDEDF0" : "#3A3A3E",
             }}
           >
-            <Lucide icon={AppIcons.ArrowUp} size={17} color={s.draft().trim().length > 0 ? "#1B1B1D" : C.muted} />
+            <Lucide icon={AppIcons.ArrowUp} size={17} color={s.draft().trim().length > 0 || s.draftAttachments().length > 0 ? "#1B1B1D" : C.muted} />
           </View>
         </View>
 
