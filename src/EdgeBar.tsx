@@ -5,6 +5,7 @@ import { C } from "./components";
 import {
   codingAgentKindLabel,
   edgeAgentsForStatus,
+  edgePanelFitsAbove,
   edgeStatusCounts,
   latestSessionInfo,
   projectName,
@@ -31,6 +32,12 @@ export function EdgeBar(props: { store: OneStore }) {
   const hovered = signal(false);
   const pinned = signal(false);
   const hoverStatus = signal<AgentStatus>("blocked");
+  const savedEdge = s.state().settings;
+  const anchor = signal<{ x: number; y: number } | null>(
+    typeof savedEdge.edgeX === "number" && typeof savedEdge.edgeY === "number"
+      ? { x: savedEdge.edgeX, y: savedEdge.edgeY }
+      : null,
+  );
   let closeTimer: number | undefined;
 
   const cancelClose = () => {
@@ -67,24 +74,94 @@ export function EdgeBar(props: { store: OneStore }) {
     win = undefined;
   }
 
+  const activeDisplay = () => {
+    const screenList = displays();
+    if (screenList.length === 0) return null;
+    const saved = anchor();
+    if (saved) {
+      const containing = screenList.find((d) => {
+        const a = d.visibleBounds;
+        return saved.x >= a.origin.x - COLLAPSED_WIDTH && saved.x <= a.origin.x + a.size.width && saved.y >= a.origin.y - BAR_HEIGHT && saved.y <= a.origin.y + a.size.height;
+      });
+      if (containing) return containing;
+    }
+    const edgeStateDisplay = win?.state()?.display;
+    if (edgeStateDisplay) {
+      return screenList.find((d) => d.id === edgeStateDisplay.id) ?? edgeStateDisplay;
+    }
+    const main = Window.get("main");
+    const mainStateDisplay = main?.state()?.display;
+    if (mainStateDisplay) {
+      return screenList.find((d) => d.id === mainStateDisplay.id) ?? mainStateDisplay;
+    }
+    return screenList.find((d) => d.primary) ?? screenList[0];
+  };
+
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+  const barAnchor = () => {
+    const area = activeDisplay()?.visibleBounds;
+    if (!area) return { x: 0, y: 0, area: null as any };
+    const fallbackX = area.origin.x + area.size.width - COLLAPSED_WIDTH - 8;
+    const fallbackY = area.origin.y + 8;
+    const saved = anchor();
+    const x = clamp(saved?.x ?? fallbackX, area.origin.x + 8, area.origin.x + area.size.width - COLLAPSED_WIDTH - 8);
+    const y = clamp(saved?.y ?? fallbackY, area.origin.y + 8, area.origin.y + area.size.height - BAR_HEIGHT - 8);
+    return { x, y, area };
+  };
+
+  const panelAbove = () => {
+    if (!open()) return false;
+    const { y, area } = barAnchor();
+    if (!area) return false;
+    return edgePanelFitsAbove(y, BAR_HEIGHT, panelHeight(), area.origin.y, area.origin.y + area.size.height);
+  };
+
+  // Restore persisted anchor once app state has loaded (edge may mount before main).
+  effect(() => {
+    if (anchor() !== null) return;
+    const settings = s.state().settings;
+    if (typeof settings.edgeX === "number" && typeof settings.edgeY === "number") {
+      anchor.set({ x: settings.edgeX, y: settings.edgeY });
+    }
+  });
+
   effect(() => {
     const screenList = displays();
     if (!win || screenList.length === 0) return;
-    const main = Window.get("main");
-    const mainDisplay = main?.state()?.display;
-    const display = mainDisplay ?? screenList.find((d) => d.primary) ?? screenList[0];
-    const area = display.visibleBounds;
+    const { x: barX, y: barY, area } = barAnchor();
+    if (!area) return;
     const expanded = open();
+    const above = panelAbove();
     const width = expanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH;
     const height = expanded ? BAR_HEIGHT + PANEL_GAP + panelHeight() : BAR_HEIGHT;
-    const x = area.origin.x + area.size.width - width - 8;
-    const y = area.origin.y + 8;
+    const x = clamp(barX - (expanded ? EXPANDED_WIDTH - COLLAPSED_WIDTH : 0), area.origin.x + 8, area.origin.x + area.size.width - width - 8);
+    const y = above ? barY - panelHeight() : barY;
     win.setBounds({
       origin: { x, y },
       size: { width, height },
       animated: false,
     });
   });
+
+  // Persist user drags: native windowDrag moves the window; map its settled
+  // bounds back to the collapsed bar anchor (keeping the bar fixed while the
+  // hover panel expands and when the panel flips above).
+  if (win) {
+    effect(() => {
+      return win!.on("boundsChange", ({ bounds }) => {
+        const expanded = open();
+        const above = expanded && panelAbove();
+        const barX = bounds.origin.x + (expanded ? EXPANDED_WIDTH - COLLAPSED_WIDTH : 0);
+        const barY = above ? bounds.origin.y + bounds.size.height - BAR_HEIGHT : bounds.origin.y;
+        const current = anchor();
+        if (!current || Math.abs(current.x - barX) > 0.5 || Math.abs(current.y - barY) > 0.5) {
+          anchor.set({ x: barX, y: barY });
+          s.setEdgePosition(barX, barY);
+        }
+      });
+    });
+  }
 
   const close = () => {
     cancelClose();
@@ -130,11 +207,17 @@ export function EdgeBar(props: { store: OneStore }) {
     <View
       onMouseEnter={cancelClose}
       onMouseLeave={leaveWindow}
-      style={{ flex: 1, alignItems: "flex-end", backgroundColor: "transparent" }}
+      style={{
+        flex: 1,
+        flexDirection: open() && panelAbove() ? "column-reverse" : "column",
+        alignItems: "flex-end",
+        backgroundColor: "transparent",
+      }}
     >
       <View
         onMouseEnter={cancelClose}
-        style={{ width: COLLAPSED_WIDTH, height: BAR_HEIGHT, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+        desktop={{ windowDrag: true }}
+        style={{ width: COLLAPSED_WIDTH, height: BAR_HEIGHT, alignItems: "center", justifyContent: "center", flexShrink: 0, cursor: "grab" }}
       >
         <View
           style={{

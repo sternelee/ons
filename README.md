@@ -143,7 +143,9 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   使用 `resources/logo.png`（128×128）替换原字母 O；Relay Web UI（`ext/ons-native/web/index.html` 与
   `cloudflare/index.html`）头部 logo 与 favicon 使用内嵌的 96×96 JPEG data URI，不依赖额外静态资源。
 - **Edge Pill / HUD**：右上角悬浮 Pill（Logo + `blocked/working/done/idle` 数字计数 + Inbox 入口），置顶透明无任务栏；
-  hover 数字时窗口向右扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
+  支持按住拖动到任意屏幕位置（位置持久化到 state，限制在可见区域内，支持多显示器）；
+  hover 数字时窗口向左扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
+  当快捷条位于屏幕偏下方、下方空间不足时，预览面板自动翻转到快捷条上方显示；
   点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整；
   面板与状态栏无缝衔接，鼠标移入面板会取消离开计时，移出后延迟 260ms 收起，避免鼠标跨区域时闪烁。
 - **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / One Memory`，Agents 按项目分组显示 Recap 线程标题；

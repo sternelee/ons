@@ -469,3 +469,14 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   - `hc_focus` 复用统一 socket 路径 helper；新增 Rust 单测 `derives_names_for_herdr_cli_agents`、
     `socket_liveness_checks_listener`。
 - 文档同步说明 Herdr.app 关闭时不再合并 hc 终端；调试仍可用 `NSH_ONE_DISABLE_HC=1`。
+
+
+## 18. Edge HUD 拖动与上下翻转
+
+- `EdgeBar` 使用 NSH `desktop={{ windowDrag: true }}` 让快捷条支持原生窗口拖动；通过 `WindowRef.on("boundsChange")`
+  将窗口位置映射回折叠态快捷条锚点，保存至 `state.settings.edgeX / edgeY`（`OneStore.setEdgePosition`），
+  下次启动恢复，并限制在当前显示器 visibleBounds 内；`activeDisplay()` 优先按锚点所在显示器，支持跨屏拖动。
+- 悬停展开时保持快捷条锚点不动，窗口向左扩展并向右对齐；新增 `edgePanelFitsAbove(barY, barHeight, panelHeight,
+  areaTop, areaBottom)`：当下方空间不足且上方有足够空间时，窗口原点移到快捷条上方、根容器使用
+  `flexDirection: column-reverse`，面板显示在快捷条上方；面板固定/关闭后仍以快捷条锚点定位。
+- UI 测试补充 `edgePanelFitsAbove` 上/下翻转断言。

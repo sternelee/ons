@@ -255,6 +255,8 @@ function defaultState(): PersistedState {
       publishEnabled: false,
       publishHostId: "",
       publishName: "",
+      edgeX: undefined,
+      edgeY: undefined,
     },
   };
 }
@@ -279,6 +281,8 @@ function normalizeState(raw: unknown): PersistedState {
       publishEnabled: value.settings?.publishEnabled === true,
       publishHostId: value.settings?.publishHostId ?? "",
       publishName: value.settings?.publishName ?? "",
+      edgeX: typeof value.settings?.edgeX === "number" ? value.settings.edgeX : undefined,
+      edgeY: typeof value.settings?.edgeY === "number" ? value.settings.edgeY : undefined,
     },
   };
 }
@@ -430,6 +434,7 @@ export interface OneStore {
   startPublish: () => void;
   stopPublish: () => void;
   togglePublish: () => void;
+  setEdgePosition: (x: number, y: number) => void;
   ensureChatExtras: (agent: Agent) => void;
   sendChatControl: (command: string) => void;
   cycleChatMode: (label: string) => void;
@@ -2700,6 +2705,15 @@ export function createStore(): OneStore {
     else startPublish();
   };
 
+  const setEdgePosition = (x: number, y: number) => {
+    const prev = state();
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    if (prev.settings.edgeX === rx && prev.settings.edgeY === ry) return;
+    state.set({ ...prev, settings: { ...prev.settings, edgeX: rx, edgeY: ry } });
+    persist();
+  };
+
   const start = () => {
     if (started) return;
     started = true;
@@ -2900,6 +2914,7 @@ export function createStore(): OneStore {
     startPublish,
     stopPublish,
     togglePublish,
+    setEdgePosition,
     ensureChatExtras,
     sendChatControl,
     cycleChatMode,

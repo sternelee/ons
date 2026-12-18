@@ -85,6 +85,8 @@ export interface PersistedState {
     publishEnabled?: boolean;
     publishHostId?: string;
     publishName?: string;
+    edgeX?: number;
+    edgeY?: number;
   };
 }
 
@@ -806,4 +808,19 @@ export function latestSessionInfo(agent: Agent, recap: Recap | null): { title: s
         ? "Waiting for your reply."
         : "No recap yet for the latest session.");
   return { title, summary };
+}
+
+
+/** Whether an edge preview panel fits below the bar, else flips above when there is room. */
+export function edgePanelFitsAbove(
+  barY: number,
+  barHeight: number,
+  panelHeight: number,
+  areaTop: number,
+  areaBottom: number,
+  margin = 8,
+): boolean {
+  const overflowBelow = barY + barHeight + panelHeight + margin > areaBottom;
+  const fitsAbove = barY - panelHeight >= areaTop + margin;
+  return overflowBelow && fitsAbove;
 }

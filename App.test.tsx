@@ -2,6 +2,7 @@
 import { expect, open, test } from "nsh/test";
 import {
   codingAgentKindLabel,
+  edgePanelFitsAbove,
   edgeAgentsForStatus,
   edgeStatusCounts,
   latestSessionInfo,
@@ -342,6 +343,9 @@ test("edge preview helpers: coding agent kinds, status groups and latest session
   expect(codingAgentKindLabel("claude")).toBe("Claude Code");
   expect(codingAgentKindLabel("codex")).toBe("Codex");
   expect(codingAgentKindLabel("opencode")).toBe("OpenCode");
+  expect(edgePanelFitsAbove(900, 42, 260, 0, 1000)).toBe(true);
+  expect(edgePanelFitsAbove(500, 42, 260, 0, 1000)).toBe(false);
+  expect(edgePanelFitsAbove(900, 42, 260, 800, 1000)).toBe(false);
 
   const counts = edgeStatusCounts(agents);
   expect(counts.blocked).toBe(1);
