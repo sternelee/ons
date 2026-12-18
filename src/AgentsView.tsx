@@ -3,6 +3,7 @@
 import { Input } from "nsh/base";
 import { Scroll, Text, View, signal } from "nsh";
 import { Avatar, Btn, C, Card, Dot, Label, Pill } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import {
   agentColor,
   projectName,
@@ -43,7 +44,7 @@ export function ScreenHeader(props: {
         <Btn label="Machines" small onPress={s.openMachines} />
       </If>
       <If when={props.showMemory}>
-        <Btn label="One Memory" small onPress={s.openMemory} />
+        <Btn label="Memory" icon={AppIcons.Brain} small onPress={s.openMemory} />
       </If>
       <Btn label="Inbox" small tone="accent" onPress={s.backToInbox} />
     </View>
@@ -201,7 +202,7 @@ export function AgentsView(props: { store: OneStore }) {
                           {live() ? `${live()!.kind} · online` : "sleeping · offline"}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: 11, color: bot().pinned ? C.amber : C.faint }}>{bot().pinned ? "★" : "☆"}</Text>
+                      <Lucide icon={AppIcons.Star} size={12} color={bot().pinned ? C.amber : C.faint} />
                     </View>
                   );
                 }}
@@ -216,7 +217,7 @@ export function AgentsView(props: { store: OneStore }) {
               {s.allAgents().length === 0 ? "No agents running." : "No agents match that search."}
             </Text>
             <Text style={{ fontSize: 12.5, color: C.muted, textAlign: "center", maxWidth: 420 }}>
-              Ask One to start one from the Router, or start Claude Code / Codex / OpenCode inside a herdr pane.
+              Ask Ons to start one from the Router, or start Claude Code / Codex / OpenCode inside a herdr pane.
             </Text>
             <Btn label="Open Router" primary onPress={s.openRouter} />
           </View>
@@ -227,7 +228,7 @@ export function AgentsView(props: { store: OneStore }) {
             <View style={{ gap: 7 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <View style={{ width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center", backgroundColor: "#202838", borderWidth: 1, borderColor: C.border }}>
-                  <Text style={{ fontSize: 10, color: C.soft }}>▸</Text>
+                  <Lucide icon={AppIcons.ChevronRight} size={13} color={C.soft} />
                 </View>
                 <Text style={{ fontSize: 12.5, fontWeight: "700", color: C.text }}>{group().project}</Text>
                 <Text style={{ fontSize: 10.5, color: C.faint }}>{shortPath(group().cwd)}</Text>

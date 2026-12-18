@@ -1,5 +1,6 @@
 import type { JSX } from "nsh";
 import { Text, View } from "nsh";
+import { AppIcons, Lucide } from "./icons";
 import { STATUS_COLORS, type AgentStatus } from "./model";
 
 export const C = {
@@ -89,6 +90,7 @@ export function KeyCap(props: { label: string; active?: boolean }) {
 
 export function Btn(props: {
   label: string;
+  icon?: string;
   onPress: () => void;
   primary?: boolean;
   tone?: "default" | "accent" | "amber" | "danger" | "ghost";
@@ -123,8 +125,10 @@ export function Btn(props: {
         paddingHorizontal: props.small ? 8 : 11,
         paddingVertical: props.small ? 4 : 6,
         borderRadius: 7,
+        flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
+        gap: 6,
         flexShrink: 0,
         backgroundColor: colors().bg,
         borderWidth: 1,
@@ -133,6 +137,9 @@ export function Btn(props: {
         ...props.style,
       }}
     >
+      <If when={!!props.icon}>
+        <Lucide icon={props.icon ?? AppIcons.ArrowRight} size={props.small ? 13 : 15} color={colors().fg} />
+      </If>
       <Text style={{ fontSize: props.small ? 11.5 : 12.5, fontWeight: "600", color: colors().fg }}>
         {props.label}
       </Text>
@@ -197,13 +204,13 @@ export function Label(props: { children?: JSX.Element | string; style?: object }
 export function RecapIcon(props: { kind: string }) {
   const meta = () => {
     switch (props.kind) {
-      case "done": return { icon: "✓", color: "#3BB273" };
-      case "question": return { icon: "?", color: "#C77DFF" };
-      case "action": return { icon: "→", color: "#6EA8FF" };
-      case "warning": return { icon: "!", color: "#E0A33E" };
-      case "error": return { icon: "✗", color: "#DB5C5C" };
-      case "waiting": return { icon: "◷", color: "#8A8A92" };
-      default: return { icon: "i", color: "#6EA8FF" };
+      case "done": return { icon: AppIcons.CircleCheck, color: "#3BB273" };
+      case "question": return { icon: AppIcons.HelpCircle, color: "#C77DFF" };
+      case "action": return { icon: AppIcons.ArrowRight, color: "#6EA8FF" };
+      case "warning": return { icon: AppIcons.AlertTriangle, color: "#E0A33E" };
+      case "error": return { icon: AppIcons.CircleAlert, color: "#DB5C5C" };
+      case "waiting": return { icon: AppIcons.Clock, color: "#8A8A92" };
+      default: return { icon: AppIcons.Info, color: "#6EA8FF" };
     }
   };
   return (
@@ -214,12 +221,12 @@ export function RecapIcon(props: { kind: string }) {
         borderRadius: 9,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: meta().color,
+        backgroundColor: `${meta().color}22`,
         flexShrink: 0,
         marginTop: 1,
       }}
     >
-      <Text style={{ fontSize: 10, fontWeight: "800", color: "#111113", lineHeight: 13 }}>{meta().icon}</Text>
+      <Lucide icon={meta().icon} size={13} color={meta().color} />
     </View>
   );
 }
@@ -266,7 +273,7 @@ export function SuggestionRow(props: {
         <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#D6D6DA", fontFamily: C.mono }}>{props.badge}</Text>
       </View>
       <Text style={{ flex: 1, fontSize: 13, fontWeight: "600", color: C.text, numberOfLines: 1 }}>{props.label}</Text>
-      <Text style={{ fontSize: 14, color: C.muted }}>→</Text>
+      <Lucide icon={AppIcons.ArrowRight} size={15} color={C.muted} />
     </View>
   );
 }

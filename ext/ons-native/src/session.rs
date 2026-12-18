@@ -553,7 +553,7 @@ fn tool_result_text(content: &Value) -> String {
     }
 }
 
-fn strip_ansi(text: &str) -> String {
+pub(crate) fn strip_ansi(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -894,10 +894,12 @@ fn diff_edit(input: &Value) -> String {
         None => vec![input],
     };
     for e in edits {
-        for line in s_field(e, "old_string").split('\n') {
+        let old = if !s_field(e, "old_string").is_empty() { s_field(e, "old_string") } else { s_field(e, "oldText") };
+        let new = if !s_field(e, "new_string").is_empty() { s_field(e, "new_string") } else { s_field(e, "newText") };
+        for line in old.split('\n') {
             out.push(format!("- {line}"));
         }
-        for line in s_field(e, "new_string").split('\n') {
+        for line in new.split('\n') {
             out.push(format!("+ {line}"));
         }
     }
@@ -911,7 +913,7 @@ fn build_tool(name: &str, input: &Value) -> Value {
     let mut file: Option<Value> = None;
     let mut link: Option<Value> = None;
     let mut plan: Option<String> = None;
-    let path = s_field(input, "file_path");
+    let path = if !s_field(input, "file_path").is_empty() { s_field(input, "file_path") } else { s_field(input, "path") };
     match name {
         "Bash" => {
             title = if s_field(input, "description").is_empty() { "Ran a command".into() } else { s_field(input, "description").to_owned() };
@@ -1373,6 +1375,259 @@ impl ClaudeState {
     }
 }
 
+
+// ---- pi (pi-coding-agent / pi-bolt) session files ----------------------------
+
+fn pi_tool_input(name: &str, args: &Value) -> (String, Value) {
+    let lower = name.to_ascii_lowercase();
+    let path = {
+        let p = s_field(args, "path");
+        if p.is_empty() { s_field(args, "file_path") } else { p }
+    };
+    match lower.as_str() {
+        "bash" | "shell" | "exec" | "execute" => {
+            let command = {
+                let c = s_field(args, "command");
+                if c.is_empty() { s_field(args, "cmd") } else { c }
+            };
+            let desc = {
+                let d = s_field(args, "displaySummary");
+                if d.is_empty() { s_field(args, "description") } else { d }
+            };
+            ("Bash".into(), json!({"command": command, "description": desc}))
+        }
+        "read" => ("Read".into(), json!({"file_path": path})),
+        "edit" | "multiedit" => {
+            let mut edits = Vec::new();
+            if let Some(list) = args.get("edits").and_then(Value::as_array) {
+                for e in list {
+                    let old = if !s_field(e, "oldText").is_empty() { s_field(e, "oldText") } else { s_field(e, "old_string") };
+                    let new = if !s_field(e, "newText").is_empty() { s_field(e, "newText") } else { s_field(e, "new_string") };
+                    edits.push(json!({"old_string": old, "new_string": new}));
+                }
+            } else {
+                let old = if !s_field(args, "oldText").is_empty() { s_field(args, "oldText") } else { s_field(args, "old_string") };
+                let new = if !s_field(args, "newText").is_empty() { s_field(args, "newText") } else { s_field(args, "new_string") };
+                edits.push(json!({"old_string": old, "new_string": new}));
+            }
+            ("Edit".into(), json!({"file_path": path, "edits": edits}))
+        }
+        "write" => ("Write".into(), json!({"file_path": path, "content": args.get("content").and_then(Value::as_str).unwrap_or("")})),
+        "grep" => ("Grep".into(), json!({"pattern": s_field(args, "pattern"), "path": path, "glob": s_field(args, "glob")})),
+        "glob" | "find" => ("Glob".into(), json!({"pattern": s_field(args, "pattern"), "path": path})),
+        "todo" | "todowrite" => ("TodoWrite".into(), json!({"todos": args.get("todos").cloned().unwrap_or(json!([]))})),
+        "webfetch" => ("WebFetch".into(), json!({"url": s_field(args, "url"), "prompt": s_field(args, "prompt")})),
+        "websearch" => ("WebSearch".into(), json!({"query": s_field(args, "query")})),
+        "task" | "agent" | "subagent" => ("Agent".into(), json!({
+            "description": s_field(args, "description"),
+            "subagent_type": s_field(args, "subagent_type"),
+            "prompt": s_field(args, "prompt"),
+        })),
+        _ => (name.to_owned(), args.clone()),
+    }
+}
+
+#[derive(Default)]
+struct PiState {
+    messages: Vec<Value>,
+    cur_idx: Option<usize>,
+    tools: HashMap<String, (usize, usize)>,
+    meta: Map<String, Value>,
+    context: u64,
+}
+
+impl PiState {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn ensure_cur(&mut self, at: Option<&str>) -> usize {
+        if self.cur_idx.is_none() {
+            self.messages.push(json!({
+                "role": "assistant",
+                "at": at,
+                "ts": at,
+                "done": at,
+                "text": "",
+                "blocks": [],
+            }));
+            self.cur_idx = Some(self.messages.len() - 1);
+        }
+        let idx = self.cur_idx.unwrap();
+        if let Some(at) = at {
+            self.messages[idx]["done"] = Value::String(at.to_owned());
+        }
+        idx
+    }
+
+    fn feed_line(&mut self, line: &str) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let Ok(e) = serde_json::from_str::<Value>(trimmed) else { return };
+        let kind = e.get("type").and_then(Value::as_str).unwrap_or("");
+        let at = e.get("timestamp").and_then(Value::as_str).map(str::to_owned);
+        match kind {
+            "session" => {
+                if let Some(cwd) = e.get("cwd").and_then(Value::as_str) {
+                    self.meta.insert("cwd".into(), Value::String(cwd.to_owned()));
+                }
+                if let Some(id) = e.get("id").and_then(Value::as_str) {
+                    self.meta.insert("title".into(), Value::String(id.to_owned()));
+                }
+            }
+            "model_change" => {
+                if let Some(model) = e.get("modelId").and_then(Value::as_str) {
+                    self.meta.insert("model_id".into(), Value::String(model.to_owned()));
+                    self.meta.insert("model".into(), Value::String(model.to_owned()));
+                }
+                if let Some(provider) = e.get("provider").and_then(Value::as_str) {
+                    self.meta.insert("provider".into(), Value::String(provider.to_owned()));
+                }
+            }
+            "thinking_level_change" => {
+                if let Some(level) = e.get("thinkingLevel").and_then(Value::as_str) {
+                    self.meta.insert("effort".into(), Value::String(level.to_owned()));
+                }
+            }
+            "message" => {
+                let Some(msg) = e.get("message") else { return };
+                let role = msg.get("role").and_then(Value::as_str).unwrap_or("");
+                match role {
+                    "user" => {
+                        let content = msg.get("content").unwrap_or(&Value::Null);
+                        let (raw, images) = extract_prompt_content(content);
+                        let text = normalize_user_text(&raw);
+                        if text.trim().is_empty() && images.is_empty() {
+                            return;
+                        }
+                        push_user_message_with_images(&mut self.messages, text.trim(), at.as_deref(), images);
+                        self.cur_idx = None;
+                    }
+                    "assistant" => {
+                        if let Some(provider) = msg.get("provider").and_then(Value::as_str) {
+                            self.meta.insert("provider".into(), Value::String(provider.to_owned()));
+                        }
+                        if let Some(model) = msg.get("model").and_then(Value::as_str) {
+                            self.meta.insert("model".into(), Value::String(model.to_owned()));
+                        }
+                        if let Some(usage) = msg.get("usage") {
+                            let input = usage.get("input").and_then(Value::as_u64).unwrap_or(0);
+                            let cache_read = usage.get("cacheRead").and_then(Value::as_u64).unwrap_or(0);
+                            let cache_write = usage.get("cacheWrite").and_then(Value::as_u64).unwrap_or(0);
+                            let total = usage.get("totalTokens").and_then(Value::as_u64).unwrap_or(0);
+                            let context = if total > 0 { total } else { input + cache_read + cache_write };
+                            if context > 0 {
+                                self.context = context;
+                            }
+                            if let Some(output) = usage.get("output").and_then(Value::as_u64) {
+                                self.meta.insert("last_output_tokens".into(), json!(output));
+                            }
+                        }
+                        let content = msg.get("content").cloned().unwrap_or(Value::Null);
+                        let items: Vec<Value> = match &content {
+                            Value::Array(arr) => arr.clone(),
+                            Value::String(s) => vec![json!({"type": "text", "text": s})],
+                            _ => Vec::new(),
+                        };
+                        for b in items {
+                            match b.get("type").and_then(Value::as_str).unwrap_or("") {
+                                "text" => {
+                                    let text = b.get("text").and_then(Value::as_str).unwrap_or("").trim();
+                                    if !text.is_empty() {
+                                        let idx = self.ensure_cur(at.as_deref());
+                                        if let Some(arr) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                                            arr.push(json!({"kind": "text", "text": text}));
+                                        }
+                                        let existing = self.messages[idx]["text"].as_str().unwrap_or("").to_owned();
+                                        let combined = if existing.is_empty() { text.to_owned() } else { format!("{existing}\n\n{text}") };
+                                        self.messages[idx]["text"] = Value::String(combined);
+                                    }
+                                }
+                                "thinking" => {
+                                    let text = b.get("thinking").and_then(Value::as_str).unwrap_or("").trim();
+                                    if !text.is_empty() {
+                                        let idx = self.ensure_cur(at.as_deref());
+                                        if let Some(arr) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                                            arr.push(json!({"kind": "thinking", "text": cut(text)}));
+                                        }
+                                    }
+                                }
+                                "toolCall" => {
+                                    let name = b.get("name").and_then(Value::as_str).unwrap_or("tool");
+                                    let raw_args = b.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                                    let args = match raw_args {
+                                        Value::String(s) => serde_json::from_str::<Value>(&s).unwrap_or_else(|_| json!({"input": s})),
+                                        other => other,
+                                    };
+                                    let (norm_name, input) = pi_tool_input(name, &args);
+                                    let mut tool = build_tool(&norm_name, &input);
+                                    let id = b.get("id").and_then(Value::as_str).unwrap_or("").to_owned();
+                                    tool["id"] = Value::String(id.clone());
+                                    let idx = self.ensure_cur(at.as_deref());
+                                    let block_index = self.messages[idx].get("blocks").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+                                    if let Some(arr) = self.messages[idx].get_mut("blocks").and_then(Value::as_array_mut) {
+                                        arr.push(tool);
+                                    }
+                                    if !id.is_empty() {
+                                        self.tools.insert(id, (idx, block_index));
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    "toolResult" => {
+                        let id = msg.get("toolCallId").and_then(Value::as_str).unwrap_or("");
+                        if let Some((mi, bi)) = self.tools.get(id).copied() {
+                            let content = msg.get("content").unwrap_or(&Value::Null);
+                            let result = cut(tool_result_text(content).trim());
+                            let images = result_images(content);
+                            if let Some(block) = self.messages.get_mut(mi).and_then(|m| m.get_mut("blocks")).and_then(Value::as_array_mut).and_then(|a| a.get_mut(bi)) {
+                                block["result"] = Value::String(result);
+                                block["error"] = Value::Bool(msg.get("isError").and_then(Value::as_bool).unwrap_or(false));
+                                block["pending"] = Value::Bool(false);
+                                if let Some(diff) = msg.pointer("/details/diff").and_then(Value::as_str) {
+                                    if block.get("file").map(Value::is_object).unwrap_or(false) {
+                                        block["file"]["diff"] = Value::String(cut_chars(diff, 12000));
+                                    }
+                                }
+                                if !images.is_empty() {
+                                    block["images"] = Value::Array(images);
+                                }
+                            }
+                        }
+                        if let Some(idx) = self.cur_idx {
+                            if let Some(at) = at {
+                                self.messages[idx]["done"] = Value::String(at);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn output(&self, limit: usize) -> Value {
+        let total = self.messages.len();
+        let earlier = if limit > 0 && total > limit { total - limit } else { 0 };
+        let shown = self.messages[earlier..].to_vec();
+        let mut meta = self.meta.clone();
+        meta.insert("context".into(), json!(self.context));
+        json!({
+            "messages": shown,
+            "earlier": earlier,
+            "total": total,
+            "context": self.context,
+            "meta": Value::Object(meta),
+            "controls": Value::Null,
+        })
+    }
+}
+
 #[allow(dead_code)]
 fn parse_claude_stream<I: Iterator<Item = String>>(lines: I, limit: usize) -> Value {
     let cat = claude_catalog();
@@ -1691,11 +1946,55 @@ fn codex_root() -> PathBuf {
     home_dir().join(".codex").join("sessions")
 }
 
+fn pi_root() -> PathBuf {
+    if let Ok(dir) = env::var("PI_CODING_AGENT_DIR") {
+        return PathBuf::from(dir).join("sessions");
+    }
+    home_dir().join(".pi").join("agent").join("sessions")
+}
+
+fn pi_pick_latest(root: &Path, id: &str, cwd: &str) -> Option<PathBuf> {
+    if !id.trim().is_empty() {
+        if let Some(found) = pick_file(root, id, cwd) {
+            return Some(found);
+        }
+    }
+    let trimmed = cwd.trim().trim_end_matches('/');
+    if !trimmed.is_empty() {
+        let slug = format!("--{}--", trimmed.replace('/', "-"));
+        let direct = root.join(&slug);
+        if direct.is_dir() {
+            if let Some(found) = candidates(direct).into_iter().next() {
+                return Some(found.path);
+            }
+        }
+        // Fall back to scanning session headers for the matching cwd.
+        let files = candidates(root.to_path_buf());
+        for found in files {
+            let Ok(file) = fs::File::open(&found.path) else { continue };
+            let mut reader = BufReader::new(file);
+            let mut first = String::new();
+            if reader.read_line(&mut first).unwrap_or(0) == 0 {
+                continue;
+            }
+            if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&first).map(|v| v) {
+                if obj.get("cwd").and_then(Value::as_str) == Some(trimmed) {
+                    return Some(found.path);
+                }
+            }
+        }
+        None
+    } else {
+        candidates(root.to_path_buf()).into_iter().next().map(|f| f.path)
+    }
+}
+
 struct CacheEntry {
     head: Vec<u8>,
     size: u64,
     offset: u64,
     claude: Option<ClaudeState>,
+    pi: Option<PiState>,
     result: Option<Value>,
     tick: u64,
 }
@@ -1714,7 +2013,7 @@ fn file_head_hash(path: &Path) -> Vec<u8> {
 fn session_meta_fields(parsed: &mut Value, path: &Path, source: &str, size: u64, cache: &str, appended: u64) {
     parsed["ok"] = Value::Bool(true);
     parsed["source"] = Value::String(source.to_owned());
-    parsed["harness"] = Value::String(if source == "claude" { "claude-code".into() } else if source == "codex" { "codex".into() } else { "generic".into() });
+    parsed["harness"] = Value::String(if source == "claude" { "claude-code".into() } else if source == "codex" { "codex".into() } else if source == "pi" { "pi".into() } else { "generic".into() });
     parsed["path"] = Value::String(path.display().to_string());
     parsed["size"] = json!(size);
     parsed["cache"] = Value::String(cache.to_owned());
@@ -1769,7 +2068,38 @@ fn read_rich_file(path: &Path, source: &str, limit: usize) -> Value {
                     }
                 }
             }
+            if size > entry.size {
+                if let Some(state) = entry.pi.as_mut() {
+                    if let Ok(mut file) = fs::File::open(path) {
+                        if file.seek(SeekFrom::Start(entry.offset)).is_ok() {
+                            let mut buf = Vec::new();
+                            if file.read_to_end(&mut buf).is_ok() {
+                                let consumed = buf.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(0);
+                                if consumed > 0 {
+                                    let text = String::from_utf8_lossy(&buf[..consumed]);
+                                    for line in text.lines() {
+                                        state.feed_line(line);
+                                    }
+                                    entry.offset += consumed as u64;
+                                    entry.size = size;
+                                    entry.tick = tick;
+                                    status = "append";
+                                    appended = consumed as u64;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if let Some(state) = entry.claude.as_ref() {
+                let mut out = state.output(limit);
+                if status == "hit" {
+                    entry.tick = tick;
+                }
+                session_meta_fields(&mut out, path, source, size, status, appended);
+                return out;
+            }
+            if let Some(state) = entry.pi.as_ref() {
                 let mut out = state.output(limit);
                 if status == "hit" {
                     entry.tick = tick;
@@ -1807,7 +2137,23 @@ fn read_rich_file(path: &Path, source: &str, limit: usize) -> Value {
                 guard.remove(&old);
             }
         }
-        guard.insert(key, CacheEntry { head, size, offset: size, claude: Some(state), result: None, tick });
+        guard.insert(key, CacheEntry { head, size, offset: size, claude: Some(state), pi: None, result: None, tick });
+        session_meta_fields(&mut out, path, source, size, "miss", 0);
+        return out;
+    }
+    if source == "pi" {
+        let lines = BufReader::new(fs::File::open(path).unwrap()).lines().map_while(Result::ok);
+        let mut state = PiState::new();
+        for line in lines {
+            state.feed_line(&line);
+        }
+        let mut out = state.output(limit);
+        if guard.len() >= 64 {
+            if let Some(old) = guard.iter().min_by_key(|(_, e)| e.tick).map(|(k, _)| k.clone()) {
+                guard.remove(&old);
+            }
+        }
+        guard.insert(key, CacheEntry { head, size, offset: size, claude: None, pi: Some(state), result: None, tick });
         session_meta_fields(&mut out, path, source, size, "miss", 0);
         return out;
     }
@@ -1825,7 +2171,7 @@ fn read_rich_file(path: &Path, source: &str, limit: usize) -> Value {
         }
     }
     let mut out = slice_result(&full, limit);
-    guard.insert(key, CacheEntry { head, size, offset: size, claude: None, result: Some(full), tick });
+    guard.insert(key, CacheEntry { head, size, offset: size, claude: None, pi: None, result: Some(full), tick });
     session_meta_fields(&mut out, path, source, size, "miss", 0);
     out
 }
@@ -1844,10 +2190,15 @@ fn locate_session(kind: &str, id: &str, cwd: &str) -> (&'static str, Option<Path
             "codex"
         } else if kind.contains("claude") {
             "claude"
+        } else if kind == "pi" || kind.starts_with("pi-") {
+            "pi"
         } else {
             "generic"
         };
         return (source, Some(path));
+    }
+    if kind == "pi" || kind.starts_with("pi-") {
+        return ("pi", pi_pick_latest(&pi_root(), id, cwd));
     }
     if kind.contains("codex") || kind == "omp" || kind == "omp-agent" {
         return ("codex", pick_file(&codex_root(), id, cwd));
@@ -2093,6 +2444,12 @@ fn parse_fallback_timeline(path: &Path, source: &str) -> (Vec<Value>, u64) {
     let lines = BufReader::new(file).lines().map_while(Result::ok);
     let result = if source == "codex" {
         parse_codex_stream(lines, 0)
+    } else if source == "pi" {
+        let mut state = PiState::new();
+        for line in lines {
+            state.feed_line(&line);
+        }
+        state.output(0)
     } else {
         let text: String = lines.collect::<Vec<_>>().join("\n");
         let msgs = parse_generic_text(&text);
@@ -2397,6 +2754,24 @@ pub fn chat_commands(kind: &str, cwd: &str) -> Value {
                 "kind": "builtin",
             }));
         }
+    } else if kind == "pi" || kind.starts_with("pi-") {
+        for (name, desc, args) in [
+            ("model", "Choose the model", "[model]"),
+            ("thinking", "Set the thinking level", "[off|minimal|low|medium|high|xhigh]"),
+            ("new", "Start a new session", ""),
+            ("compact", "Compact the conversation", ""),
+            ("resume", "Resume an earlier session", "[session]"),
+            ("export", "Export the session", "[path]"),
+            ("status", "Show session status", ""),
+        ] {
+            out.push(json!({
+                "name": name,
+                "description": desc,
+                "args": args,
+                "source": "built-in",
+                "kind": "builtin",
+            }));
+        }
     } else if kind.contains("codex") {
         for (name, desc, args) in [
             ("model", "Choose the model and effort", "[model]"),
@@ -2637,6 +3012,65 @@ mod tests {
         assert_eq!(out["context"], 1000);
         let hit = read_timeline("claude", &id, "");
         assert_eq!(hit["cache"], "hit");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn pi_pick_latest_locates_cwd_project_dir() {
+        let root = std::env::temp_dir().join(format!("ons-pi-root-{}-{}", std::process::id(), now_nanos()));
+        let dir = root.join("--Users-tester-project--");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("2026-01-01_session-abc.jsonl");
+        fs::write(&file, "{\"type\":\"session\",\"id\":\"abc\",\"cwd\":\"/Users/tester/project\"}\n").unwrap();
+        let found = pi_pick_latest(&root, "", "/Users/tester/project").unwrap();
+        assert_eq!(found, file);
+        let by_id = pi_pick_latest(&root, "abc", "").unwrap();
+        assert_eq!(by_id, file);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parses_pi_session_with_tools_edits_and_usage() {
+        let path = std::env::temp_dir().join(format!("ons-pi-{}-{}.jsonl", std::process::id(), now_nanos()));
+        let lines = vec![
+            json!({"type":"session","version":3,"id":"pi-session-1","timestamp":"2026-01-01T00:00:00Z","cwd":"/tmp/project"}).to_string(),
+            json!({"type":"model_change","id":"m1","timestamp":"2026-01-01T00:00:01Z","provider":"magpie","modelId":"auto/model"}).to_string(),
+            json!({"type":"thinking_level_change","id":"t0","timestamp":"2026-01-01T00:00:01Z","thinkingLevel":"high"}).to_string(),
+            json!({"type":"message","id":"u1","timestamp":"2026-01-01T00:00:02Z","message":{"role":"user","content":[{"type":"text","text":"Fix the bug"}]}}).to_string(),
+            json!({"type":"message","id":"a1","timestamp":"2026-01-01T00:00:03Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Let me inspect."},{"type":"toolCall","id":"c1","name":"edit","arguments":{"path":"/tmp/app.ts","edits":[{"oldText":"let a = 1;","newText":"let a = 2;"}]}}],"usage":{"input":100,"output":20,"cacheRead":900,"totalTokens":1020}}}).to_string(),
+            json!({"type":"message","id":"r1","timestamp":"2026-01-01T00:00:04Z","message":{"role":"toolResult","toolCallId":"c1","toolName":"edit","content":[{"type":"text","text":"Successfully replaced 1 block"}],"isError":false,"details":{"diff":"- let a = 1;\n+ let a = 2;"}}}).to_string(),
+            json!({"type":"message","id":"a2","timestamp":"2026-01-01T00:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"Fixed the bug."}]}}).to_string(),
+        ];
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let id = path.display().to_string();
+        let out = read_session("pi-bolt", &id, "", 0);
+        assert_eq!(out["ok"], true, "pi: {out}");
+        assert_eq!(out["source"], "pi");
+        assert_eq!(out["harness"], "pi");
+        assert_eq!(out["context"], 1020);
+        assert_eq!(out["meta"]["model"], "auto/model");
+        assert_eq!(out["meta"]["effort"], "high");
+        let msgs = out["messages"].as_array().unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0]["role"], "user");
+        assert_eq!(msgs[0]["text"], "Fix the bug");
+        assert_eq!(msgs[1]["text"], "Fixed the bug.");
+        let blocks = msgs[1]["blocks"].as_array().unwrap();
+        assert_eq!(blocks[0]["kind"], "thinking");
+        assert_eq!(blocks[1]["title"], "Edited app.ts");
+        assert_eq!(blocks[1]["file"]["diff"], "- let a = 1;\n+ let a = 2;");
+        assert_eq!(blocks[1]["result"], "Successfully replaced 1 block");
+        assert_eq!(blocks[1]["pending"], false);
+        assert_eq!(blocks[2]["kind"], "text");
+        let hit = read_session("pi-bolt", &id, "", 0);
+        assert_eq!(hit["cache"], "hit");
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        writeln!(file, "{}", json!({"type":"message","id":"a3","timestamp":"2026-01-01T00:00:06Z","message":{"role":"assistant","content":[{"type":"text","text":"All done."}]}})).unwrap();
+        let append = read_session("pi-bolt", &id, "", 0);
+        assert_eq!(append["cache"], "append");
+        assert_eq!(append["messages"].as_array().unwrap().len(), 2);
+        assert!(append["messages"][1]["text"].as_str().unwrap().contains("All done."));
         let _ = fs::remove_file(&path);
     }
 

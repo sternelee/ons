@@ -244,7 +244,7 @@ export function RemoteSettings(props: { store: OneStore }) {
 
         <If when={devices().length === 0}>
           <Text style={{ fontSize: 11.5, color: C.muted }}>
-            No devices approved yet. Pair a demo device or call One.remotePairingCode / One.remoteApproveDevice from the pairing flow.
+            No devices approved yet. Pair a demo device or call Ons.remotePairingCode / Ons.remoteApproveDevice from the pairing flow.
           </Text>
         </If>
 
@@ -295,7 +295,7 @@ export function RemoteSettings(props: { store: OneStore }) {
             ons-connector --relay ws://relay.example.com:8787 --token RELAY_TOKEN --host-id linux-vps{"\n"}
             # open http://relay:8787 on desktop or phone browser · wss:// via TLS reverse proxy{"\n"}
             # connector dials out only; no inbound port
-            # or in One desktop: Machines → Share this device (acts as connector)
+            # or in Ons desktop: Machines → Share this device (acts as connector)
           </Text>
           <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.faint }}>
             Web & mobile browser: the relay serves a responsive UI to view agent status, read conversations / terminal
@@ -456,7 +456,7 @@ export function SettingsPanel(props: { store: OneStore }) {
                 <Label>APPEARANCE · THEME, SOUND AND TALK KEY</Label>
                 <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 10 }}>
                   <Text style={{ fontSize: 11.5, color: C.muted, lineHeight: 17 }}>
-                    Theme, how One looks and sounds, and the key you talk to it with. The Inbox uses the system dark
+                    Theme, how Ons looks and sounds, and the key you talk to it with. The Inbox uses the system dark
                     control-plane surface and follows the selected text scale.
                   </Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -474,7 +474,7 @@ export function SettingsPanel(props: { store: OneStore }) {
                     <Text style={{ fontSize: 10.5, color: C.faint }}>Sound plays when an agent finishes or needs you.</Text>
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <Label>TALK TO ONE</Label>
+                    <Label>TALK TO ONS</Label>
                     <KeyCap label="⌘" />
                     <KeyCap label="D" />
                     <Text style={{ fontSize: 11, color: C.muted }}>in-app Talk shortcut</Text>
@@ -484,7 +484,7 @@ export function SettingsPanel(props: { store: OneStore }) {
               </View>
 
               <View style={{ gap: 8 }}>
-                <Label>TERMINAL RUNTIME · WHERE THE AGENTS ONE STARTS RUN</Label>
+                <Label>TERMINAL RUNTIME · WHERE THE AGENTS ONS STARTS RUN</Label>
                 <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8 }}>
                   <Row
                     label="herdr"
@@ -526,7 +526,7 @@ export function SettingsPanel(props: { store: OneStore }) {
                 <Label>RECAPS AND NEXT STEPS</Label>
                 <View style={{ backgroundColor: C.card, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 6 }}>
                   <Text style={{ fontSize: 12, lineHeight: 18, color: C.soft }}>
-                    Show a recap and suggested next steps for finished turns. One turns each finished turn into typed
+                    Show a recap and suggested next steps for finished turns. Ons turns each finished turn into typed
                     lines (done / info / question / action / warning / error / waiting), metrics, a completion
                     probability and up to two clickable next steps.
                   </Text>
@@ -580,7 +580,7 @@ export function SettingsPanel(props: { store: OneStore }) {
                   <Row label="One.readPane()" value="pane.read · recent_unwrapped" mono />
                   <Row label="One.sendPrompt()" value="agent.prompt · rejects blocked agents" mono />
                   <Row label="One.sendKeys()" value="agent.send_keys · 1 / 2 / 3 / enter / esc" mono />
-                  <Row label="One.session()" value="~/.claude/projects/**/*.jsonl + ~/.codex/sessions/**/*.jsonl" mono />
+                  <Row label="One.session()" value="~/.claude/projects/**/*.jsonl + ~/.codex/sessions/**/*.jsonl + ~/.pi/agent/sessions/**/*.jsonl" mono />
                   <Row label="One.recap()" value="cap 1,500 chars → secrets redaction → metrics + next steps" mono />
                   <Row label="One.memoryLoad()" value="~/.config/nsh-one/memory.md working memory" mono />
                   <Row label="One.remoteInfo()" value="device public keys + content key id/version + approved devices" mono />
@@ -604,7 +604,7 @@ export function SettingsPanel(props: { store: OneStore }) {
           <Btn label="Clear history & recaps" tone="danger" small onPress={s.clearHistory} />
           <View style={{ flex: 1 }} />
           <Text style={{ fontSize: 10.5, color: C.faint }}>
-            One is an agent UX and control plane: one dispatch produces a receipt and stops.
+            Ons is an agent UX and control plane: one dispatch produces a receipt and stops.
           </Text>
         </View>
       </View>

@@ -77,7 +77,7 @@ export function MobileApp(props: { store: OneStore }) {
           style={{ width: 26, height: 26, borderRadius: 8, backgroundColor: "#1B1B1D" }}
         />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <Text style={{ fontSize: 14, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
+          <Text style={{ fontSize: 14, fontWeight: "800", color: C.text, numberOfLines: 1 }}>Ons</Text>
           <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>
             {s.relayState() === "on"
               ? s.relayHostId() === "__local__"

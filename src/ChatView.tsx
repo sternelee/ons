@@ -1,5 +1,7 @@
 import { Clipboard, Image, Scroll, Text, View, effect, keymap, signal } from "nsh";
+import { parseAnsi } from "./ansi";
 import { Avatar, Btn, C, Card, Pill, RecapIcon, SuggestionRow } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import {
   argMatches,
   clampComposerIndex,
@@ -181,6 +183,46 @@ function CodeBlock(props: { text: string; lang?: string; error?: boolean; maxLin
   );
 }
 
+export function TerminalText(props: { text: string }) {
+  const spans = () => parseAnsi(props.text);
+  return (
+    <View selectable style={{ padding: 16 }}>
+      <Text
+        style={{
+          fontSize: 11.5,
+          lineHeight: 17.5,
+          color: "#E4E4E8",
+          fontFamily: C.mono,
+          userSelect: "text",
+          cursor: "text",
+        }}
+      >
+        <Each of={spans()} key="index">
+          {(span) => {
+            const st = () => span();
+            const fg = () => (st().inverse ? (st().background ?? "#19191B") : (st().color ?? "#E4E4E8"));
+            const bg = () => (st().inverse ? (st().color ?? "#E4E4E8") : st().background);
+            return (
+              <Text
+                style={{
+                  color: fg(),
+                  fontWeight: st().bold ? "700" : undefined,
+                  fontStyle: st().italic ? "italic" : undefined,
+                  textDecorationLine: st().underline ? "underline" : st().strike ? "line-through" : undefined,
+                  opacity: st().dim ? 0.62 : 1,
+                  backgroundColor: bg(),
+                }}
+              >
+                {st().text}
+              </Text>
+            );
+          }}
+        </Each>
+      </Text>
+    </View>
+  );
+}
+
 function splitLines(text: string, maxLines: number): string {
   const rows = (text ?? "").split("\n");
   if (rows.length <= maxLines) return rows.join("\n");
@@ -338,7 +380,7 @@ function FileCard(props: { store: OneStore; file: ChatFileCard; defaultOpen?: bo
           </Text>
         </View>
         <If when={hasBody()}>
-          <Text style={{ fontSize: 11, color: C.muted }}>{open() ? "▾" : "▸"}</Text>
+          <Lucide icon={open() ? AppIcons.ChevronDown : AppIcons.ChevronRight} size={14} color={C.muted} />
         </If>
       </View>
       <If when={hasBody()}>
@@ -408,7 +450,7 @@ function ThinkingBlock(props: { text: string }) {
         onPress={() => open.set(!open())}
         style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
       >
-        <Text style={{ fontSize: 11, color: C.faint }}>{open() ? "▾" : "▸"}</Text>
+        <Lucide icon={open() ? AppIcons.ChevronDown : AppIcons.ChevronRight} size={14} color={C.faint} />
         <Text style={{ fontSize: 12, color: C.faint }}>Thought</Text>
       </View>
       <If when={open()}>
@@ -468,7 +510,7 @@ function ToolBlock(props: { block: ChatToolBlock; store: OneStore }) {
         hoverStyle={{ opacity: 0.85 }}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 }}
       >
-        <Text style={{ fontSize: 11, color: C.faint }}>{open() ? "▾" : "▸"}</Text>
+        <Lucide icon={open() ? AppIcons.ChevronDown : AppIcons.ChevronRight} size={14} color={C.faint} />
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dot() }} />
         <Text style={{ fontSize: 12, color: C.muted, numberOfLines: 1, flexShrink: 1 }}>{b().title}</Text>
         <If when={!!b().detail && b().detail !== b().title}>
@@ -501,7 +543,7 @@ function ToolRun(props: { blocks: ChatToolBlock[]; messageKey: string; store: On
             onPress={() => open.set(!open())}
             style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 }}
           >
-            <Text style={{ fontSize: 11, color: C.faint }}>{open() ? "▾" : "▸"}</Text>
+            <Lucide icon={open() ? AppIcons.ChevronDown : AppIcons.ChevronRight} size={14} color={C.faint} />
             <Text style={{ fontSize: 12, color: C.muted }}>{list().length} steps</Text>
             <Text style={{ fontSize: 11.5, color: C.faint, flex: 1, minWidth: 0, numberOfLines: 1 }}>
               · {latest().title}{errs() > 0 ? ` · ${errs()} failed` : ""}
@@ -685,7 +727,7 @@ export function WorkingRow(props: { store: OneStore }) {
   return (
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-        <Text style={{ fontSize: 15, color: "#D97757" }}>✻</Text>
+        <Lucide icon={AppIcons.LoaderCircle} size={15} color="#D97757" />
         <Text style={{ fontSize: 13, fontWeight: "600", color: "#E8B49E", flexShrink: 1 }}>{parsed().what}</Text>
         <If when={!!parsed().facts}>
           <Text style={{ fontSize: 11.5, color: C.faint, flex: 1, minWidth: 0, numberOfLines: 1 }}>{parsed().facts}</Text>
@@ -756,8 +798,8 @@ export function ChatPane(props: { store: OneStore }) {
           <View style={{ alignItems: "center", padding: 28, gap: 8 }}>
             <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.soft }}>No local conversation yet</Text>
             <Text style={{ fontSize: 12, color: C.muted, textAlign: "center", lineHeight: 18, maxWidth: 440 }}>
-              One reads Claude Code and Codex session files directly instead of scraping terminal ANSI. The first turn
-              will appear here; the CLI tab still shows the raw herdr/hc pane.
+              Ons reads Claude Code, Codex and Pi session files directly instead of scraping terminal text. The first turn
+              will appear here in real time; the CLI tab still shows the herdr/hc terminal with colors.
             </Text>
           </View>
         </If>
@@ -1023,7 +1065,7 @@ function ArgPanel(props: {
                   </If>
                 </View>
                 <If when={o().value.toLowerCase() === props.current.toLowerCase() || o().label.toLowerCase() === props.current.toLowerCase()}>
-                  <Text style={{ fontSize: 12, color: C.soft }}>✓</Text>
+                  <Lucide icon={AppIcons.Check} size={14} color={C.soft} />
                 </If>
               </View>
             )}
@@ -1229,7 +1271,7 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
                 </If>
               </View>
               <If when={isCurrent(o())}>
-                <Text style={{ fontSize: 12, color: C.soft }}>✓</Text>
+                <Lucide icon={AppIcons.Check} size={14} color={C.soft} />
               </If>
             </View>
           )}
@@ -1283,9 +1325,15 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
         </If>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, flexWrap: "wrap" }}>
-        <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>▸ {meta()?.cwd ? meta()!.cwd!.split("/").filter(Boolean).slice(-1)[0] : (props.agent?.cwd ?? "").split("/").filter(Boolean).slice(-1)[0] || "workspace"}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+                  <Lucide icon={AppIcons.Folder} size={11} color={C.faint} />
+                  <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{meta()?.cwd ? meta()!.cwd!.split("/").filter(Boolean).slice(-1)[0] : (props.agent?.cwd ?? "").split("/").filter(Boolean).slice(-1)[0] || "workspace"}</Text>
+                </View>
         <If when={!!meta()?.branch && meta()?.branch !== "HEAD"}>
-          <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>⎇ {meta()?.branch}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+                  <Lucide icon={AppIcons.GitBranch} size={11} color={C.faint} />
+                  <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{meta()?.branch}</Text>
+                </View>
         </If>
         <View style={{ flex: 1 }} />
         <If when={s.chatContext() > 0}>

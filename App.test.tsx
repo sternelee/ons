@@ -1,5 +1,6 @@
 // Headless UI tests for One's inbox, undo buffer and diagnostics.
 import { expect, open, test } from "nsh/test";
+import { parseAnsi } from "./src/ansi";
 import {
   codingAgentKindLabel,
   edgePanelFitsAbove,
@@ -15,7 +16,7 @@ const openDesktop = () => open("./App.tsx", { platform: "macos", width: 1240, he
 test("opens One with herdr, previews the inbox and undoes a reply", async () => {
   const app = await openDesktop();
   expect(app.texts().join("\n")).toContain("Inbox");
-  expect(app.texts().join("\n")).toContain("One");
+  expect(app.texts().join("\n")).toContain("Ons");
 
   await app.press("Settings");
   expect(app.texts().join("\n")).toContain("APPEARANCE · THEME, SOUND AND TALK KEY");
@@ -69,7 +70,7 @@ test("M2: shows BYOK provider settings and routes one request via the router", a
   await app.press("Close");
 
   await app.keyboard.press("mod+shift+r");
-  expect(app.texts().join("\n")).toContain("ONE DISPATCH · NO AUTONOMOUS LOOP");
+  expect(app.texts().join("\n")).toContain("ONS DISPATCH · NO AUTONOMOUS LOOP");
   await app.type("id:router-input", "Review the latest diff");
   await app.press("Route request");
   await app.waitUntil(() => app.texts().join("\n").includes("SEND TO EXISTING AGENT"));
@@ -136,14 +137,14 @@ test("M4: pairs a demo device, verifies E2EE and signed commands, then rotates",
 test("M4: iOS mobile companion renders touch tabs and shared screens", async () => {
   const app = await open("./App.tsx", { platform: "ios", width: 390, height: 844 });
   const home = app.texts().join("\n");
-  expect(home).toContain("One");
+  expect(home).toContain("Ons");
   expect(home).toContain("Inbox");
   expect(home).toContain("Agents");
 
   await app.press("Tab Agents");
   expect(app.texts().join("\n")).toContain("grouped by project");
   await app.press("Tab Talk");
-  expect(app.texts().join("\n")).toContain("ONE DISPATCH · NO AUTONOMOUS LOOP");
+  expect(app.texts().join("\n")).toContain("ONS DISPATCH · NO AUTONOMOUS LOOP");
   await app.keyboard.press("escape");
   await app.press("Tab Settings");
   expect(app.texts().join("\n")).toContain("Settings");
@@ -151,7 +152,7 @@ test("M4: iOS mobile companion renders touch tabs and shared screens", async () 
   expect(app.texts().join("\n")).toContain("REMOTE & E2EE · M4");
 });
 
-test("alignment: Agents board, Machines and One Memory screens", async () => {
+test("alignment: Agents board, Machines and Memory screens", async () => {
   const app = await openDesktop();
   await app.press("Settings");
   await app.press("Clear history & recaps");
@@ -166,14 +167,14 @@ test("alignment: Agents board, Machines and One Memory screens", async () => {
   expect(agents).toContain("List renderer performance");
   expect(agents).toContain("Stripe checkout");
 
-  await app.press("One Memory >> nth=0");
+  await app.press("Memory >> nth=0");
   const memory = app.texts().join("\n");
-  expect(memory).toContain("One Memory");
+  expect(memory).toContain("Memory");
   expect(memory).toContain("working memory");
   await app.press("Sync from agents");
   expect(app.texts().join("\n")).toContain("Agent map synced");
   await app.press("Save memory");
-  expect(app.texts().join("\n")).toContain("One Memory saved");
+  expect(app.texts().join("\n")).toContain("Memory saved");
   await app.press("Machines >> nth=0");
   expect(app.texts().join("\n")).toContain("Connect a device");
 });
@@ -369,4 +370,13 @@ test("edge preview helpers: coding agent kinds, status groups and latest session
   const fallback = latestSessionInfo(agents[2], null);
   expect(fallback.title).toBe("Claude Code");
   expect(fallback.summary).toContain("Working on the current turn");
+});
+
+test("ANSI parser: colors, bold, resets and trailing-space trimming", () => {
+  const spans = parseAnsi("\x1b[1;38;2;255;0;128mHello\x1b[0m plain  \r\n\x1b[38;5;39mnext\x1b[0m");
+  expect(spans[0].text).toBe("Hello");
+  expect(spans[0].bold).toBe(true);
+  expect(spans[0].color).toBe("#ff0080");
+  expect(spans.map((s) => s.text).join("")).toBe("Hello plain\nnext");
+  expect(spans.some((s) => s.color === "#00afff")).toBe(true);
 });

@@ -1,4 +1,4 @@
-// One Memory: editable working memory (User / Projects / Agent aliases /
+// Memory: editable working memory (User / Projects / Agent aliases /
 // Learnings / Agent map), aligned with ~/.config/one/memory.md.
 import { Input } from "nsh/base";
 import { Text, View } from "nsh";
@@ -11,8 +11,8 @@ export function MemoryView(props: { store: OneStore }) {
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
       <ScreenHeader
-        title="One Memory"
-        subtitle="One: working memory — what you are working on, conventions, agent aliases and routing lessons. One rewrites only the Agent map section."
+        title="Memory"
+        subtitle="Ons: working memory — what you are working on, conventions, agent aliases and routing lessons. Ons rewrites only the Agent map section."
         store={s}
         showMachines
       />

@@ -1,5 +1,6 @@
 import { Scroll, Text, View, signal } from "nsh";
 import { C, Pill } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import { MarkdownLite } from "./ChatView";
 import {
   formatTokenCount,
@@ -228,7 +229,7 @@ export function TimelinePanel(props: { store: OneStore; compact?: boolean }) {
           hoverStyle={{ backgroundColor: "#35353A" }}
           style={{ width: 24, height: 24, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
         >
-          <Text style={{ fontSize: 14, color: C.muted }}>×</Text>
+          <Lucide icon={AppIcons.X} size={14} color={C.muted} />
         </View>
       </View>
       <Scroll style={{ flex: 1 }} contentStyle={{ paddingHorizontal: 8, paddingTop: 6, paddingBottom: 10 }}>

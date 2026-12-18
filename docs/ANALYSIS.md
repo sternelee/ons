@@ -223,9 +223,9 @@ iOS 伴侣端界面测试。
 
 - **窗口与 Pill**：One 主 Inbox 窗口历史尺寸为 980×680；Pill 原点在屏幕右上角（`OnePillOriginV4 = {x:1615,y:10.5}`）。
   复刻将主窗口调整为 1040×720 起、最小 860×560，并把 Edge HUD 改为右上角水平 Pill（Logo + 状态圆点 + 摘要 + Inbox 入口）。
-- **信息架构**：侧栏新增 One 同款导航 `Inbox / Agents / Machines / One Memory`，Agents 按项目/文件夹分组并显示
+- **信息架构**：侧栏新增 One 同款导航 `Inbox / Agents / Machines / Memory`，Agents 按项目/文件夹分组并显示
   Recap 线程标题（如 `General Assistance`）、搜索框 `Find agents or folders`、Bots 分组；新增独立 Agents 看板、
-  Machines 页面、One Memory 页面（`~/.config/nsh-one/memory.md`，可编辑 User / Projects / Agent aliases / Learnings /
+  Machines 页面、Memory 页面（`~/.config/nsh-one/memory.md`，可编辑 User / Projects / Agent aliases / Learnings /
   Agent map，并支持 `Sync from agents`）。
 - **Inbox 卡片**：对齐 One 的卡片语义：问题卡显示 Agent 待确认问题、带 `Recommended` 标注与推荐理由的选项；
   完成卡按 Recap schema 渲染 typed lines（`done/info/question/action/warning/error/waiting` + 图标）、指标、完成概率条、
@@ -238,7 +238,7 @@ iOS 伴侣端界面测试。
 - **Recap 后端**：`recap.rs` 与 `llm.rs` 输出对齐 One recap schema 的 `items[{kind,text}]` 与
   `completionProbability`，UI 与演示数据同步使用。
 - **移动端**：`MobileApp` 对齐为 `Inbox / Agents / Talk / Settings` 触控 Tab，复用同一套 Inbox、Agents、Machines、
-  One Memory、Router、Settings 与 Overlays。
+  Memory、Router、Settings 与 Overlays。
 - **未完全对齐项**：One 的完整 AppKit 主题/浅色外观、Travel postcard 像素头像库、原生 onboarding 流程、账号/订阅与
   One Cloud、CMUX/Rex/Orca 专有适配、Voice Realtime 与 Electron/AppKit 级动效暂未逐像素复刻。
 
@@ -457,6 +457,20 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 
 ## 17. Herdr 双数据源与 CLI agent 名称修复
 
+- Pi Chat / ANSI 终端 / 品牌与图标（本轮）：
+  - `ext/ons-native/src/session.rs` 新增 `PiState` + `pi_root()` / `pi_pick_latest()`，按 cwd slug
+    定位 `~/.pi/agent/sessions/--<cwd>--/*.jsonl`；解析 `session` / `model_change` /
+    `thinking_level_change` / `message(user/assistant/toolResult)`，映射 `toolCall` → 统一
+    `build_tool`（含 lowercase pi 工具名、`oldText/newText` diff、文件卡、thinking/text 块、
+    usage → context）；`CacheEntry.pi` 支持增量 append；`read_timeline`/`chat_commands` 支持 pi。
+  - `src/store.ts` Chat 视图本地每 1.4s 重新读取 session（增量缓存 hit/append），远端每 2 tick（2.8s）；
+    新增 `terminalAnsi` signal，`One.readPane()` 返回 `{text, ansi}`，Connector 的 `read`/`pane_read` 透传 `ansi`。
+  - `src/ansi.ts` 实现 SGR ANSI 解析（16/256/24-bit、粗体/暗淡/斜体/下划线/删除线/反显、重置、OSC/CSI 清理、
+    行尾去空格）；`TerminalText` 在 CLI 视图渲染彩色终端。
+  - 品牌：窗口标题 `Ons` / `Ons Edge`，侧栏与标题栏 `Ons`，Web 标题 `Ons Relay`，`One Memory` → `Memory`。
+  - 图标：`src/icons.tsx` 基于 `nsh-icon` + `nsh-icon-lucide`，替换所有字符/emoji 图标并扩展 `Btn icon`。
+  - 测试：Rust pi 解析/增量/路径定位单测；`App.test.tsx` 更新品牌与 Memory 断言并新增 ANSI 解析测试，
+    14/14 通过。
 - 现象：退出 Herdr.app 后在 herdr CLI 新开的 `pi`（pi-bunny）/ `claude`（ons）未显示，ons 仍显示旧的
   nanoterm `hc` 终端。原因是 `hc` 终端存活于 herdr-core，不受 App 退出影响，`merge_hc` 仍把它们并入；
   同时 herdr CLI 的 `session.snapshot` agent 记录没有 `name`，前端 `normalizeAgents` 会跳过无名 agent。

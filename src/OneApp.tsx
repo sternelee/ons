@@ -3,6 +3,7 @@ import { TitleBar } from "nsh/base";
 import { AgentView } from "./AgentView";
 import { AgentsView } from "./AgentsView";
 import { Btn, C, Pill } from "./components";
+import { AppIcons } from "./icons";
 import { InboxView } from "./InboxView";
 import { MachinesView } from "./MachinesView";
 import { MemoryView } from "./MemoryView";
@@ -29,7 +30,7 @@ export function OneApp() {
       }
       case "agents": return "Agents";
       case "machines": return "Machines";
-      case "memory": return "One Memory";
+      case "memory": return "Memory";
     }
   };
 
@@ -52,7 +53,7 @@ export function OneApp() {
           }}
         >
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: env()?.connected ? C.green : C.red }} />
-          <Text style={{ fontSize: 12, fontWeight: "800", color: C.text }}>One</Text>
+          <Text style={{ fontSize: 12, fontWeight: "800", color: C.text }}>Ons</Text>
           <Text style={{ fontSize: 11, color: C.faint }}>/</Text>
           <Text style={{ fontSize: 11.5, fontWeight: "600", color: C.soft }}>{screenLabel()}</Text>
           <If when={s.demo()}>
@@ -72,10 +73,10 @@ export function OneApp() {
               </Text>
             </View>
           </If>
-          <Btn label={s.sidebarOpen() ? "Hide sidebar" : "Show sidebar"} tone="ghost" small onPress={s.toggleSidebar} />
-          <Btn label="Talk · ⌘D" tone="accent" small onPress={s.openRouter} />
-          <Btn label="Refresh" tone="ghost" small onPress={() => s.refresh(true)} />
-          <Btn label="Settings" tone="ghost" small onPress={s.openSettings} />
+          <Btn label={s.sidebarOpen() ? "Hide sidebar" : "Show sidebar"} icon={s.sidebarOpen() ? AppIcons.PanelLeftClose : AppIcons.PanelLeftOpen} tone="ghost" small onPress={s.toggleSidebar} />
+          <Btn label="Talk · ⌘D" icon={AppIcons.Mic} tone="accent" small onPress={s.openRouter} />
+          <Btn label="Refresh" icon={AppIcons.RefreshCw} tone="ghost" small onPress={() => s.refresh(true)} />
+          <Btn label="Settings" icon={AppIcons.Settings} tone="ghost" small onPress={s.openSettings} />
         </View>
       </TitleBar>
 

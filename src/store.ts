@@ -297,6 +297,7 @@ export interface OneStore {
   inboxIndex: Signal<number>;
   messages: Signal<ChatMessage[]>;
   terminal: Signal<string>;
+  terminalAnsi: Signal<string>;
   tail: Signal<string>;
   options: Signal<QuickOption[]>;
   recap: Signal<Recap | null>;
@@ -517,6 +518,7 @@ export function createStore(): OneStore {
   const inboxIndex = signal(0);
   const messages = signal<ChatMessage[]>([]);
   const terminal = signal<string>("");
+  const terminalAnsi = signal<string>("");
   const tail = signal<string>("");
   const options = signal<QuickOption[]>([]);
   const recap = signal<Recap | null>(null);
@@ -750,7 +752,7 @@ export function createStore(): OneStore {
         }
         if (view() === "chat" && !loadingChat()) {
           chatTick += 1;
-          if (chatTick % 5 === 0) refreshDetail(selected()!, true);
+          if (chatTick % 2 === 0) refreshDetail(selected()!, true);
         }
       }
       return;
@@ -759,8 +761,8 @@ export function createStore(): OneStore {
     const name = selected();
     if (screen() === "agent" && name) {
       chatTick += 1;
-      const fullRefresh = view() === "chat" && chatTick % 5 === 0 && !loadingChat();
-      refreshDetail(name, fullRefresh);
+      const includeMessages = view() === "chat" && !loadingChat();
+      refreshDetail(name, includeMessages);
       if (timelineOpen()) {
         timelineTick += 1;
         if (timelineTick % 2 === 0) refreshTimeline();
@@ -940,6 +942,7 @@ export function createStore(): OneStore {
   const loadDemoDetail = (agent: Agent) => {
     messages.set(DEMO_CHAT[agent.name] ?? []);
     terminal.set(DEMO_TAIL[agent.name] ?? "");
+    terminalAnsi.set(DEMO_TAIL[agent.name] ?? "");
     tail.set(DEMO_TAIL[agent.name] ?? "");
     options.set(agent.status === "blocked" ? parseOptions(DEMO_TAIL[agent.name] ?? "") : []);
     recap.set(state().recaps[agent.name] ?? DEMO_RECAPS[agent.name] ?? null);
@@ -1031,6 +1034,7 @@ export function createStore(): OneStore {
         if (!msg.ok) return;
         const text = msg.result?.text ?? "";
         terminal.set(text);
+        terminalAnsi.set(typeof msg.result?.ansi === "string" ? msg.result.ansi : text);
         tail.set(text);
         options.set(agent.status === "blocked" ? parseOptions(text) : []);
         if (agent.status === "blocked" || agent.status === "done") {
@@ -1072,9 +1076,10 @@ export function createStore(): OneStore {
       resolveMediaPaths(collectMediaPaths(list));
       loadingChat.set(false);
     }
-    const pane = parseJson<{ ok: boolean; text?: string }>(One.readPane(agent.paneId, 180), { ok: false });
+    const pane = parseJson<{ ok: boolean; text?: string; ansi?: string }>(One.readPane(agent.paneId, 180), { ok: false });
     const text = pane.ok ? pane.text ?? "" : "";
     terminal.set(text);
+    terminalAnsi.set(pane.ok && typeof pane.ansi === "string" ? pane.ansi : text);
     tail.set(text);
     options.set(agent.status === "blocked" ? parseOptions(text) : []);
     if (agent.status === "blocked" || agent.status === "done") {
@@ -2070,7 +2075,7 @@ export function createStore(): OneStore {
       memoryText.set(res.text ?? "");
       memoryDirty.set(false);
     } else {
-      showToast(res.error ?? "Could not load One Memory");
+      showToast(res.error ?? "Could not load Memory");
     }
   };
 
@@ -2084,7 +2089,7 @@ export function createStore(): OneStore {
       return;
     }
     memoryDirty.set(false);
-    showToast(`One Memory saved · ${res.bytes ?? 0} bytes`);
+    showToast(`Memory saved · ${res.bytes ?? 0} bytes`);
   };
 
   const syncMemoryAgents = () => {
@@ -2476,9 +2481,9 @@ export function createStore(): OneStore {
         const paneId = String(msg.paneId || msg.pane_id || "");
         if (!paneId) return { ok: false, error: "pane_read missing paneId" };
         const lines = Number(msg.lines ?? 120);
-        const res = parseJson<{ ok: boolean; text?: string; error?: string }>(One.readPane(paneId, lines), { ok: false });
+        const res = parseJson<{ ok: boolean; text?: string; ansi?: string; error?: string }>(One.readPane(paneId, lines), { ok: false });
         if (!res.ok) return { ok: false, error: res.error || "pane read failed" };
-        return { ok: true, result: { ok: true, text: res.text ?? "", paneId } };
+        return { ok: true, result: { ok: true, text: res.text ?? "", ansi: res.ansi ?? res.text ?? "", paneId } };
       }
 
       const agent = findLocalAgent(agentName);
@@ -2500,9 +2505,9 @@ export function createStore(): OneStore {
           paneId = agent.paneId;
         }
         const lines = Number(msg.lines ?? 140);
-        const res = parseJson<{ ok: boolean; text?: string; error?: string }>(One.readPane(paneId, lines), { ok: false });
+        const res = parseJson<{ ok: boolean; text?: string; ansi?: string; error?: string }>(One.readPane(paneId, lines), { ok: false });
         if (!res.ok) return { ok: false, error: res.error || "pane read failed" };
-        return { ok: true, result: { ok: true, text: res.text ?? "", paneId } };
+        return { ok: true, result: { ok: true, text: res.text ?? "", ansi: res.ansi ?? res.text ?? "", paneId } };
       }
       if (action === "prompt") {
         if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
@@ -2790,6 +2795,7 @@ export function createStore(): OneStore {
     inboxIndex,
     messages,
     terminal,
+    terminalAnsi,
     tail,
     options,
     recap,

@@ -1,6 +1,7 @@
 import { Text, View, Scroll } from "nsh";
 import { Input } from "nsh/base";
 import { Avatar, Btn, C, Dot, KeyCap, Label, Pill } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import {
   extractQuestion,
   threadTitle,
@@ -11,7 +12,7 @@ import {
   STATUS_LABELS,
   type Agent,
 } from "./model";
-import { ChatPane, ComposerChips, ComposerMenu } from "./ChatView";
+import { ChatPane, ComposerChips, ComposerMenu, TerminalText } from "./ChatView";
 import { TimelinePanel } from "./TimelineView";
 import type { OneStore } from "./store";
 
@@ -73,7 +74,7 @@ function AgentBody(props: { store: OneStore }) {
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: C.border, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-          <Btn label="← Inbox" tone="ghost" small onPress={s.backToInbox} />
+          <Btn label="Inbox" icon={AppIcons.ArrowLeft} tone="ghost" small onPress={s.backToInbox} />
           <Avatar label={a()?.kind.slice(0, 2).toUpperCase() ?? "AI"} size={30} />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -145,20 +146,7 @@ function AgentBody(props: { store: OneStore }) {
       <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <If when={s.view() === "terminal"} else={<ChatPane store={s} />}>
         <Scroll style={{ flex: 1, backgroundColor: "#19191B" }} contentStyle={{ padding: 0 }}>
-          <View selectable style={{ padding: 16 }}>
-            <Text
-              style={{
-                fontSize: 11.5,
-                lineHeight: 17.5,
-                color: "#E4E4E8",
-                fontFamily: C.mono,
-                userSelect: "text",
-                cursor: "text",
-              }}
-            >
-              {s.terminal() || "No CLI output yet. herdr pane.read returns the recent-unwrapped tail."}
-            </Text>
-          </View>
+          <TerminalText text={s.terminalAnsi() || s.terminal() || "No CLI output yet. herdr pane.read returns the recent-unwrapped tail."} />
         </Scroll>
       </If>
 
@@ -245,7 +233,7 @@ function AgentBody(props: { store: OneStore }) {
             activeStyle={{ opacity: 0.7 }}
             style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           >
-            <Text style={{ fontSize: 16, color: C.soft, lineHeight: 20 }}>＋</Text>
+            <Lucide icon={AppIcons.Plus} size={17} color={C.soft} />
           </View>
           <Input
             testID="composer-input"
@@ -275,14 +263,14 @@ function AgentBody(props: { store: OneStore }) {
           />
           <View
             role="button"
-            accessibilityLabel="Talk to One"
+            accessibilityLabel="Talk to Ons"
             tooltip="Voice · Point at it · Router (⌘D)"
             onPress={s.openRouter}
             hoverStyle={{ backgroundColor: "#3A3A3F" }}
             activeStyle={{ opacity: 0.7 }}
             style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           >
-            <Text style={{ fontSize: 12, color: C.soft }}>🎙</Text>
+            <Lucide icon={AppIcons.Mic} size={15} color={C.soft} />
           </View>
           <View
             role="button"
@@ -301,7 +289,7 @@ function AgentBody(props: { store: OneStore }) {
               backgroundColor: s.draft().trim().length > 0 ? "#EDEDF0" : "#3A3A3E",
             }}
           >
-            <Text style={{ fontSize: 15, fontWeight: "800", color: s.draft().trim().length > 0 ? "#1B1B1D" : C.muted, lineHeight: 18 }}>↑</Text>
+            <Lucide icon={AppIcons.ArrowUp} size={17} color={s.draft().trim().length > 0 ? "#1B1B1D" : C.muted} />
           </View>
         </View>
 
@@ -310,7 +298,10 @@ function AgentBody(props: { store: OneStore }) {
         </If>
         <If when={s.view() === "terminal"}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, flexWrap: "wrap" }}>
-            <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>▸ {projectName(a()?.cwd ?? "")}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+              <Lucide icon={AppIcons.Folder} size={11} color={C.faint} />
+              <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{projectName(a()?.cwd ?? "")}</Text>
+            </View>
             <Text style={{ fontSize: 10, color: C.faint }}>|</Text>
             <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{a()?.kind}</Text>
             <Text style={{ fontSize: 10, color: C.faint }}>|</Text>

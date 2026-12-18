@@ -138,6 +138,16 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
+- **Pi 会话实时 Chat**：`ons-native` 新增 Pi JSONL 解析器，定位 `~/.pi/agent/sessions/--<cwd>--/*.jsonl`，
+  支持 `thinking` / `toolCall` / `toolResult` 富块、`edit` diff 文件卡、token/context 元数据与增量缓存
+  （`hit/append/miss`）；Chat 视图每 1.4s 读取增量更新，Pi 会话无需等待即可实时出现。
+- **终端 ANSI 颜色**：`One.readPane()` 请求 `pane.read` 的 `format:"ansi"` 并同时返回纯文本 `text` 与 `ansi`；
+  CLI 使用 `src/ansi.ts` 渲染 16/256/24-bit 颜色、粗体/暗淡/斜体/下划线/删除线/反显，自动清理行尾空格；
+  Remote `read`/`pane_read` 协议同步携带 `ansi`。
+- **品牌与文案**：窗口标题、Web `<title>`、侧栏/标题栏/Mobile 品牌统一为 **Ons**；
+  `One Memory` 统一改为 **Memory**。
+- **Lucide 图标**：引入已安装的 `nsh-icon` + `nsh-icon-lucide`，通过 `src/icons.tsx` 统一封装 `<Icon>`
+  并跟随文本颜色；替换齿轮、星标、关闭、返回、发送、语音、展开箭头、状态图标、导航按钮与 Web 发送图标。
 - **程序图标与品牌 logo**：`nsh.json` 配置 `"icon": "resources/icon.png"`（由 `logo.jpeg` 生成的
   1024×1024 PNG，用于 macOS/Windows/Linux/iOS/Android/Web 打包图标）；Sidebar、移动端头部和 Edge HUD
   使用 `resources/logo.png`（128×128）替换原字母 O；Relay Web UI（`ext/ons-native/web/index.html` 与
@@ -150,10 +160,10 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整；
   面板与状态栏无缝衔接，鼠标移入面板会取消离开计时，移出后延迟 260ms 收起，避免鼠标跨区域时闪烁；
   程序化 `setBounds` 与用户拖动通过 requested bounds 区分，避免窗口状态回写造成的 hover 抖动循环。
-- **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / One Memory`，Agents 按项目分组显示 Recap 线程标题；
+- **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / Memory`，Agents 按项目分组显示 Recap 线程标题；
   Inbox 问题卡带问题正文、`Recommended` 选项与推荐理由，完成卡按 `done/info/question/action/warning/error/waiting`
   渲染 typed lines、完成概率条与 `NEXT STEPS`；Settings 分为 General / Recaps & AI / Native / Machines & Security；
-  支持 ⌘D Talk 快捷键、文本缩放 100%/120%/System、Sound 开关与 One Memory 编辑同步。
+  支持 ⌘D Talk 快捷键、文本缩放 100%/120%/System、Sound 开关与 Memory 编辑同步。
 - **Sample Inbox**：Inbox 空态或 Settings 中可开启预览，体验阻塞审批与完成 Recap 流程。
 
 ## 运行与测试

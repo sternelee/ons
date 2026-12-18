@@ -11,7 +11,7 @@ function Root() {
       <>
         <Window
           id="main"
-          title="One"
+          title="Ons"
           titleBar={{ style: "hidden", height: 36 }}
           defaultSize={{ width: 1000, height: 700 }}
           minSize={{ width: 860, height: 560 }}
@@ -24,7 +24,7 @@ function Root() {
         {/* M3: always-on-top edge HUD, transparent and out of the taskbar. */}
         <Window
           id="edge"
-          title="One Edge"
+          title="Ons Edge"
           kind="overlay"
           titleBar={{ style: "hidden" }}
           frame="none"

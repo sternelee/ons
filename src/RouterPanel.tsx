@@ -83,9 +83,9 @@ export function RouterPanel(props: { store: OneStore }) {
 
         <Scroll style={{ maxHeight: 640 }} contentStyle={{ padding: 20, gap: 14 }}>
           <View style={{ gap: 6 }}>
-            <Label>ONE DISPATCH · NO AUTONOMOUS LOOP</Label>
+            <Label>ONS DISPATCH · NO AUTONOMOUS LOOP</Label>
             <Text style={{ fontSize: 12.5, lineHeight: 19, color: C.soft }}>
-              Describe the intent. One sends a single request to one agent and returns a receipt, then stops.
+              Describe the intent. Ons sends a single request to one agent and returns a receipt, then stops.
               Intent and each agent's terminal tail are redacted locally before leaving this machine.
             </Text>
           </View>
@@ -239,7 +239,7 @@ export function RouterPanel(props: { store: OneStore }) {
 
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Text style={{ fontSize: 10.5, color: C.faint, flex: 1 }}>
-                  Dispatch enters the 1.5s undo buffer, then sends through herdr. One dispatch → one receipt → stop.
+                  Dispatch enters the 1.5s undo buffer, then sends through herdr. Ons dispatch → one receipt → stop.
                 </Text>
                 <Btn label="Cancel" onPress={s.closeRouter} />
                 <Btn

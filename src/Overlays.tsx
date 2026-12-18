@@ -97,7 +97,7 @@ export function Overlays(props: { store: OneStore }) {
               </Text>
             </View>
             <Text style={{ fontSize: 11, color: C.muted }}>
-              Target: {s.shellConfirm()?.agent.name} · One still holds the reply in the 1.5s undo buffer after you confirm.
+              Target: {s.shellConfirm()?.agent.name} · Ons still holds the reply in the 1.5s undo buffer after you confirm.
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <View style={{ flex: 1 }} />

@@ -73,7 +73,7 @@ impl One {
     pub fn read_pane(pane_id: String, lines: u32) -> String {
         if let Some(addr) = pane_id.strip_prefix("hc:") {
             return match herdr::hc_read(addr, lines) {
-                Ok(text) => json!({ "ok": true, "text": text, "revision": 0, "truncated": false }).to_string(),
+                Ok(text) => json!({ "ok": true, "text": text, "ansi": text, "revision": 0, "truncated": false }).to_string(),
                 Err(error) => error_json(error),
             };
         }
@@ -81,17 +81,26 @@ impl One {
             "pane_id": pane_id,
             "source": "recent_unwrapped",
             "lines": lines.max(1),
+            "format": "ansi",
         });
         match herdr::rpc("pane.read", params) {
             Ok(value) => {
-                let text = value
+                let raw = value
                     .pointer("/read/text")
                     .and_then(Value::as_str)
                     .unwrap_or("")
-                    .to_owned();
+                    .replace("\r\n", "\n");
+                let ansi = raw.replace('\r', "");
+                let stripped = session::strip_ansi(&ansi);
+                let text = stripped
+                    .lines()
+                    .map(|line| line.trim_end())
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 json!({
                     "ok": true,
                     "text": text,
+                    "ansi": ansi,
                     "revision": value.pointer("/read/revision"),
                     "truncated": value.pointer("/read/truncated"),
                 })

@@ -1,5 +1,6 @@
 import { Scroll, Text, View } from "nsh";
 import { Avatar, Btn, C, Card, KeyCap, Label, Pill, RecapIcon, SuggestionRow } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import {
   agentColor,
   cleanTail,
@@ -315,7 +316,7 @@ export function InboxView(props: { store: OneStore }) {
               borderColor: "#1F5136",
             }}
           >
-            <Text style={{ fontSize: 25, color: C.green, fontWeight: "700" }}>✓</Text>
+            <Lucide icon={AppIcons.CircleCheck} size={26} color={C.green} />
           </View>
           <Text style={{ fontSize: 18, fontWeight: "800", color: C.text }}>All clear, for now.</Text>
           <Text style={{ fontSize: 13, fontWeight: "600", color: C.soft }}>Inbox zero, without lifting a finger.</Text>

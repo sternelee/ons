@@ -2,6 +2,7 @@ import { Image, Scroll, Text, View, effect, signal } from "nsh";
 import appLogo from "../resources/logo.png";
 import { currentWindow, displays, Window } from "nsh/desktop";
 import { C } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import {
   codingAgentKindLabel,
   edgeAgentsForStatus,
@@ -379,7 +380,7 @@ export function EdgeBar(props: { store: OneStore }) {
               hoverStyle={{ backgroundColor: "#30333B" }}
               style={{ width: 22, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
             >
-              <Text style={{ fontSize: 13, color: C.muted }}>×</Text>
+              <Lucide icon={AppIcons.X} size={14} color={C.muted} />
             </View>
           </View>
 
@@ -437,7 +438,10 @@ export function EdgeBar(props: { store: OneStore }) {
                         <Text style={{ fontSize: 9.5, color: C.faint, numberOfLines: 1, flex: 1 }}>
                           {projectName(a().cwd)} · session {(a().sessionId || "local").slice(0, 14)}
                         </Text>
-                        <Text style={{ fontSize: 9.5, color: C.faint, flexShrink: 0 }}>Open →</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                          <Text style={{ fontSize: 9.5, color: C.faint }}>Open</Text>
+                          <Lucide icon={AppIcons.ArrowRight} size={10} color={C.faint} />
+                        </View>
                       </View>
                     </View>
                   );

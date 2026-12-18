@@ -7,7 +7,9 @@
   "dependencies": {
     "ons-native": {
       "path": "ext/ons-native"
-    }
+    },
+    "nsh-icon": "^0.2.5",
+    "nsh-icon-lucide": "^0.2.5"
   },
   "capabilities": {
     "windows": {
@@ -31,8 +33,8 @@
   },
   "macos": {
     "infoPlist": {
-      "NSMicrophoneUsageDescription": "One records short voice requests locally to fill the router/chat input.",
-      "NSSpeechRecognitionUsageDescription": "One transcribes your voice locally through the macOS Speech framework."
+      "NSMicrophoneUsageDescription": "Ons records short voice requests locally to fill the router/chat input.",
+      "NSSpeechRecognitionUsageDescription": "Ons transcribes your voice locally through the macOS Speech framework."
     }
   }
 }

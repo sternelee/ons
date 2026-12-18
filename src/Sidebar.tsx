@@ -1,6 +1,7 @@
 import { Image, Scroll, Text, View } from "nsh";
 import appLogo from "../resources/logo.png";
 import { Avatar, Btn, C, Label } from "./components";
+import { AppIcons, Lucide } from "./icons";
 import {
   agentColor,
   projectName,
@@ -78,7 +79,7 @@ function InboxAgentRow(props: { store: OneStore; agent: Agent }) {
         <Text style={{ fontSize: 10, color: C.faint, numberOfLines: 1 }}>{projectName(a().cwd)}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
           <If when={isBot()}>
-            <Text style={{ fontSize: 9.5, color: C.amber }}>★</Text>
+            <Lucide icon={AppIcons.Star} size={10} color={C.amber} />
           </If>
           <Text style={{ fontSize: 9.5, color: STATUS_COLORS[a().status], fontWeight: "600" }}>
             {STATUS_LABELS[a().status]}
@@ -111,7 +112,7 @@ export function Sidebar(props: { store: OneStore }) {
           style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: "#1B1B1D" }}
         />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <Text style={{ fontSize: 14.5, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
+          <Text style={{ fontSize: 14.5, fontWeight: "800", color: C.text, numberOfLines: 1 }}>Ons</Text>
           <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>Inbox for every agent</Text>
         </View>
         <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: env()?.connected ? C.green : C.red }} />
@@ -124,6 +125,7 @@ export function Sidebar(props: { store: OneStore }) {
         <View style={{ flex: 1, alignItems: "center" }}>
           <Btn
             label="Agents"
+            icon={AppIcons.Bot}
             tone={s.screen() === "agents" ? "accent" : "ghost"}
             small
             style={{ alignSelf: "stretch" }}
@@ -133,6 +135,7 @@ export function Sidebar(props: { store: OneStore }) {
         <View style={{ flex: 1, alignItems: "center" }}>
           <Btn
             label="Machines"
+            icon={AppIcons.MonitorSmartphone}
             tone={s.screen() === "machines" ? "accent" : "ghost"}
             small
             style={{ alignSelf: "stretch" }}
@@ -141,7 +144,8 @@ export function Sidebar(props: { store: OneStore }) {
         </View>
         <View style={{ flex: 1, alignItems: "center" }}>
           <Btn
-            label="One Memory"
+            label="Memory"
+            icon={AppIcons.Brain}
             tone={s.screen() === "memory" ? "accent" : "ghost"}
             small
             style={{ alignSelf: "stretch" }}
@@ -222,7 +226,7 @@ export function Sidebar(props: { store: OneStore }) {
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={{ fontSize: 13, color: C.soft }}>⚙</Text>
+          <Lucide icon={AppIcons.Settings} size={15} color={C.soft} />
           <Text style={{ fontSize: 12.5, fontWeight: "600", color: C.text, flex: 1 }}>Settings</Text>
           <Text style={{ fontSize: 10, color: C.faint, fontFamily: C.mono }}>⌘,</Text>
         </View>
