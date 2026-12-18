@@ -526,3 +526,139 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   `session.rs` 的 `omp_pick_latest` 用 Pi 兼容解析器读取 `~/.omp/agent/sessions`。
 - **仍受限项**：移动端语音需要 NSH 移动端音频录制 API（当前 NSH 仅提供播放）；Notch 形态需要后续单独设计；
   Rex/Orca/CMUX 与 OpenCode SQLite 导出仍需各运行时适配器。
+
+## 19. 仍待补齐的功能点与已知缺口（2026-12-18）
+
+> 状态说明：M1–M4 与官网 P0 主链路已完成；以下是逐项对照 `getone.one` 官网/文档后，仍未完全对齐的能力。
+> 每项标注原因、涉及位置与建议验收标准，便于后续直接拆分任务。
+
+### P0 / 核心体验缺口
+
+1. **移动端语音输入与语音回复**
+   - 现状：STT 仅在 macOS 通过 Swift Speech 本地助手实现（`ext/ons-native/swift/ons-stt.swift`、
+     `One.speechListen`）；iOS/Android/Web 只能文字回复。
+   - 原因：当前 NSH 仅暴露音频播放/解码 API，未提供移动端麦克风录制/转写模块；Web 也尚未接入浏览器录音。
+   - 涉及：`src/RouterPanel.tsx`、`src/AgentView.tsx`、`src/MobileApp.tsx`、`ext/ons-native/src/platform.rs`。
+   - 验收：移动端与 Web 可按住/点击录音，上传转写后写入 Router 或 Composer；失败时提示权限与降级文字输入。
+
+2. **真正的一次性 Invite / 配对与设备审批流程**
+   - 现状：本机 Relay token + `ons-connector pair` 可持久化并连接；E2EE 配对密码学与 16 位码在演示流程
+     （`pairDemoDevice`）中验证；缺少服务端 30 分钟一次性邀请码、真实手机扫码配对、逐设备 Allow 页面。
+   - 涉及：`ext/ons-native/src/bin/ons-relay.rs`、`ext/ons-native/src/bin/ons-connector.rs`、
+     `ext/ons-native/src/remote.rs`、`src/MachinesView.tsx`、`src/SettingsPanel.tsx`。
+   - 验收：Mac/Web 生成一次性二维码或邀请命令；手机扫码后仅在已信任设备点 Allow 才批准；移除设备后
+     全部机器轮换 content key 并拒绝旧设备。
+
+3. **系统级推送通知（应用关闭/后台）**
+   - 现状：应用运行中通过 NSH `Notifications` / Web Notification API 弹窗、点击定位和 badge；
+     未实现 APNs / Web Push 服务端推送与通知 token 管理，应用未运行/锁屏后台时不会收到提醒。
+   - 涉及：Relay（native + Cloudflare）、移动端配对、通知设置；桌面端需签名 bundle 才能获得 macOS 通知权限。
+   - 验收：手机锁屏且 App 后台时可收到“Agent 需要你/已完成”通知；点击后深链到对应 host + Agent。
+
+4. **多运行时与普通终端适配**
+   - 现状：只支持 herdr（UDS）与 Herdr.app `hc` 终端；官网还支持 Rex、Orca、CMUX，以及
+     Terminal / iTerm / Ghostty 中 Agent 的探测与聚焦，并支持一键 `Move to herdr and send` 和
+     “New agents start in” 设置。
+   - 涉及：`ext/ons-native/src/herdr.rs`（或新增 runtime adapter 模块）、`src/model.ts`、`src/SettingsPanel.tsx`。
+   - 验收：设置页可选择默认运行时；snapshot 合并各运行时 Agent；对普通终端 Agent 可聚焦/读取并按需迁移到 herdr。
+
+5. **更多 Agent / Harness 完整支持**
+   - 现状：Claude Code / Codex / Pi / Omp 已有会话解析与增量缓存；OpenCode 只有通用 fallback 与非结构化终端，
+     Grok / Antigravity 缺少专门会话定位/解析，Omp/OpenCode 的 slash commands、Timeline、model/effort 控制不完整。
+   - 涉及：`ext/ons-native/src/session.rs`（`locate_session`、`read_session`、`read_timeline`、`chat_commands`）。
+   - 验收：各 Agent 类型都能定位 cwd 对应最新会话，解析 user/assistant/tool/diff/usage，Timeline 与 Composer 控制可用。
+
+6. **附件能力的边界补齐**
+   - 现状：支持 Picker / 粘贴 / 拖拽、8 MB 单文件 / 12 MB 总量 / 12 个、写入附件目录并在提示词中追加路径；
+     Connector 缓存附件 24h 清理。
+   - 缺口：官网 >5 MB 使用一次性密钥临时存储并在拉取后删除的加密大文件链路尚未接入 UI；桌面本地附件未做
+     与移动/远端一致的 24h 清理；Cloudflare Worker WebSocket 单帧限制（1 MiB）下大附件未做分片上传；
+     附件以“提示词路径”交给 Agent，尚未做各 Agent 的原生图片/文件附件注入或拖拽预览。
+   - 涉及：`ext/ons-native/src/attachments.rs`、`src/store.ts`、`src/AgentView.tsx`、
+     `ext/ons-native/web/index.html`、`cloudflare/relay-core.mjs`。
+   - 验收：>5 MB 文件可分片/临时加密传输，成功落盘后删除临时数据；云端与大文件均可发送，失败时不静默。
+
+7. **Stop / Kill 的多运行时动作**
+   - 现状：herdr `agent.send_keys esc` / `pane.close`、Herdr.app `hc keys esc` / `hc kill`、远端同动作与确认弹窗可用。
+   - 缺口：Rex / Orca / CMUX 的 stop/kill 适配未实现（待运行时适配器补齐）。
+   - 验收：各运行时下 Stop 与 Kill 行为与官网描述一致，Kill 关闭对应 block/terminal 且保留 Bot 定义可唤醒。
+
+### P1 / 多端与长期运行
+
+8. **Connector 产品化安装与自更新增强**
+   - 已完成：`pair/status/doctor/unpair/update/install-service/uninstall-service`、systemd user unit、
+     自动拉起缺失的 herdr server、Relay `/install.sh` / `/i/<invite>` / `/v1/connector` / SHA-256 下载。
+   - 缺口：尚无服务端一次性 30 分钟邀请生命周期、SSH 一键安装与“让 Agent 执行安装提示词”、
+     邀请与设备指纹绑定校验、登录状态每 10 分钟探测并显示在 UI、带 release 签名的审批式自更新
+     （当前为 TLS + SHA-256 校验 + 手动 `ons-connector update`）、Linux 资源限制与 linger 的实际运行验证。
+   - 涉及：`ext/ons-native/src/bin/ons-relay.rs`、`ext/ons-native/src/bin/ons-connector.rs`、
+     `src/MachinesView.tsx`。
+   - 验收：后台生成邀请并过期失效；安装脚本输出配对失败可读原因；Inbox 出现“Update One on <machine>”
+     且需用户确认后安装。
+
+9. **多台 Mac / 主 Mac 自动切换**
+   - 现状：Relay hosts 列表可手动切换，桌面可共享本机并查看远端。
+   - 缺口：没有“Make this the main Mac”偏好、主 Mac 休眠时自动由其他 Mac 接管的排序/故障转移，以及
+     Mac 与 Server 类型区分展示。
+   - 涉及：`src/store.ts`、`src/MachinesView.tsx`、`cloudflare/relay-core.mjs`、`ons-relay` hosts 元数据。
+
+10. **真实二维码与硬件密钥存储**
+    - 现状：密码学模块为软件密钥文件，配对 UI 仍为演示/16 位码；未接入 macOS Secure Enclave、Keychain、
+      iOS Secure Enclave 与浏览器不可导出密钥（WebCrypto）。
+    - 涉及：`ext/ons-native/src/security.rs`、`ext/ons-native/src/remote.rs`、`src/SettingsPanel.tsx`。
+    - 验收：私钥不可导出；真实 QR 包含设备公钥与一次性 secret；移除设备后旧设备无法解密新消息。
+
+11. **Bots 完整产品化**
+    - 现状：Make permanent、Pin、移除、离线点击唤醒（本机/远端 `start_agent`）可用；Bots 仍只显示首字母头像与
+      固定名称，创建时未保存启动参数/模型/运行时；Server 重启后缺少自动恢复策略。
+    - 涉及：`src/model.ts`（Bot 结构）、`src/store.ts`、`src/AgentsView.tsx`、`src/Sidebar.tsx`。
+    - 验收：Bot 可命名、选择头像/表情、保存启动参数与默认目录；应用/服务器重启后在线恢复并可继续接收回复。
+
+12. **Router 新建 Agent 参数与回执增强**
+    - 现状：Router 可选择本机/远端目录并通过 `pane.split` + `agent.start` 新建 Agent；已有 1.5s 撤回与 toast。
+    - 缺口：新建 Agent 时不能选模型/运行时/启动参数；没有持久化 dispatch receipt 历史；远端 Router 的
+      context 读取仍主要依赖本机 `One.readPane`（远端模式应改走 relay `read`）。
+    - 涉及：`src/RouterPanel.tsx`、`src/store.ts`、`ext/ons-native/src/bin/ons-connector.rs`。
+    - 验收：远端上下文与新建 Agent 全走远端命令；Receipt 可在历史中查看；路由失败不留下半创建状态。
+
+13. **Native / Push 语音与摘要增强**
+    - 现状：本地启发式 recap + BYOK AI recap、Next steps 最多展示、标题从会话/recap 推导。
+    - 缺口：未区分并解析 Claude Code / Codex 自带原生 recap 字段；自动生成并持久化会话标题；建议回复质量与
+      官网“最多两条”的产品约束需核对；Claude Code / Codex 登录状态周期探测未实现。
+    - 涉及：`ext/ons-native/src/recap.rs`、`ext/ons-native/src/session.rs`、`ext/ons-native/src/llm.rs`。
+
+14. **Notch 形态**
+    - 现状：已有可拖动/持久化/上下翻转的 Edge HUD（悬浮条 + 数字 hover 面板）；尚未实现 MacBook 刘海区域形态。
+    - 涉及：`src/EdgeBar.tsx`、`src/store.ts`（显示模式设置）、`App.tsx`（overlay Window 定位）。
+    - 验收：可选 Edge / Notch 模式；Notch 模式贴齐顶部安全区并适配多显示器与全屏。
+
+15. **终端回退 Chat 与历史导出**
+    - 现状：Chat 读本地会话 JSONL；CLI 读 ANSI 终端；没有会话文件时 Chat 为空，只提示无本地对话。
+    - 缺口：官网 Connector 在无 session 文件时会回退从终端屏幕提取对话；尚无完整终端→Chat 回退解析与
+      会话导出/复制整段对话能力。
+    - 涉及：`ext/ons-native/src/bin/ons-connector.rs`、`ext/ons-native/src/session.rs`、`src/ChatView.tsx`。
+
+16. **Cloudflare Worker 对齐项**
+    - 现状：`cloudflare/` 与内置 Web UI 同步，支持 host/status/command 转发、Web 通知、附件 base64、Stop/Kill；
+      协议测试与 dry-run 通过。
+    - 缺口：Worker 未提供 `/install.sh` / `/v1/connector` 二进制下载端点（原生 Rust Connector 由 `ons-relay` 提供）；
+      Cloudflare WebSocket 帧大小限制下的附件分片；Worker 托管的 Web Push / 通知 token 服务未实现；
+      部署侧 secret、自定义域名与持久化策略需按生产环境复核。
+    - 涉及：`cloudflare/worker.mjs`、`cloudflare/relay-core.mjs`、`cloudflare/index.html`、`cloudflare/README.md`。
+
+### P2 / 商业与账号（自托管可暂缓）
+
+17. **账号体系与登录**：Apple / Google / 邮箱验证码 / Passkey、14 天会话续期、账号删除与数据清理。
+18. **订阅与套餐限制**：3 天 Pro 试用、月付/年付、网页购买后桌面 Activate、账单管理；
+    免费/Pro 对 Claude/Codex 原生 Recap、其他 Agent Recap 预览次数、Premium routing 与最多 8 台服务器限制。
+19. **“One Remote” 官方定位差异**：官网文档明确官方手机远程只有 iPhone/iPad App、无手机浏览器版；
+    Ons 额外提供 Web/手机浏览器 + Relay + Cloudflare Worker，这是有意扩展，保留即可，但需在文档中持续说明安全边界。
+
+### 建议下一批任务顺序
+
+1. 真实一次性邀请 + 二维码配对 + 设备审批 + 密钥轮换在真实 UI 的闭环
+2. 系统级后台/锁屏推送（含通知 token 与深链）
+3. 多运行时适配（Rex / Orca / CMUX / 普通终端探测与迁移）与 Stop/Kill 覆盖
+4. 大附件分片/临时加密存储与桌面端 24h 清理
+5. Router 远端 context / receipt / 新建参数；Bots 命名、头像与启动参数持久化
+6. 移动端/Web 语音输入与 Notch 模式

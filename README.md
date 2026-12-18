@@ -184,12 +184,30 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   支持 ⌘D Talk 快捷键、文本缩放 100%/120%/System、Sound 开关与 Memory 编辑同步。
 - **Sample Inbox**：Inbox 空态或 Settings 中可开启预览，体验阻塞审批与完成 Recap 流程。
 
+### 仍待补齐（详见 `docs/ANALYSIS.md` §19）
+
+- **移动端语音**：NSH 当前未提供移动端录音/转写 API；仅 macOS 本地 Swift STT 可用。
+- **真正一次性邀请 / QR 配对 / 设备审批**：已有 Relay token + E2EE 密码学与演示配对，缺服务端 30 分钟邀请、
+  真实扫码 Permit、逐设备 Allow 与 Secure Enclave / Keychain 接入。
+- **后台/锁屏推送**：应用运行中的系统通知与 Web 通知已完成；APNs / Web Push、通知 token、应用关闭后的提醒未接入。
+- **多运行时适配**：Rex / Orca / CMUX、普通 Terminal / iTerm / Ghostty 探测与 `Move to herdr` 尚未实现。
+- **更多 Harness**：OpenCode（SQLite/CLI 导出）、Grok、Antigravity 的专门解析/控制仍不完整。
+- **大附件与端到端临时存储**：当前单文件 8 MB / 总计 12 MB；官网 >5 MB 的一次性密钥临时存储、Cloudflare 帧分片、
+  UI 侧 24h 清理与各 Agent 原生附件注入待补。
+- **Bots 完整形态**：命名/头像/启动参数持久化、Server 重启恢复策略；当前支持 Make permanent、Pin、移除与离线唤醒。
+- **Notch 形态**：当前为 Edge HUD；MacBook 刘海区域的显示模式与多显示器适配尚未实现。
+- **Router / Connector 增强**：远端 Router context 走 relay、Receipt 历史、新建 Agent 参数、邀请脚本的 SSH/Agent 安装、
+  登录状态探测、签名发布审批式自更新。
+- **多 Mac 主设备切换、账号/订阅/计费**：自托管模式可暂缓；主 Mac 故障转移与官方商业账号体系未复刻。
+- **Cloudflare Worker**：Web UI 已同步；`/install.sh` 与 connector 二进制下载由原生 `ons-relay` 提供，Worker 暂仅提供
+  Web/Relay 协议能力，大附件帧分片与 Web Push 未实现。
+
 ## 运行与测试
 
 ```sh
 nsh run      # 启动桌面应用（需要 herdr 运行以显示实时 Agent）
 nsh check    # Rust 声明生成 + TSX 类型检查
-nsh test     # Rust 25 项 + NSH headless UI 7 项（含 iOS 伴侣端与 One 对齐页面）
+nsh test     # Rust 38 项 + NSH headless UI 18 项（含 iOS 伴侣端、对齐页面、通知/附件/Stop-Kill）
 cargo build --manifest-path ext/ons-native/Cargo.toml --bins   # ons-relay / ons-connector
 ```
 
