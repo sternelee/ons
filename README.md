@@ -119,7 +119,8 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
 - **Edge Pill / HUD**：右上角悬浮 Pill（Logo + `blocked/working/done/idle` 数字计数 + Inbox 入口），置顶透明无任务栏；
   hover 数字时窗口向右扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
-  点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整。
+  点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整；
+  面板与状态栏无缝衔接，鼠标移入面板会取消离开计时，移出后延迟 260ms 收起，避免鼠标跨区域时闪烁。
 - **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / One Memory`，Agents 按项目分组显示 Recap 线程标题；
   Inbox 问题卡带问题正文、`Recommended` 选项与推荐理由，完成卡按 `done/info/question/action/warning/error/waiting`
   渲染 typed lines、完成概率条与 `NEXT STEPS`；Settings 分为 General / Recaps & AI / Native / Machines & Security；

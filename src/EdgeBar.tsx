@@ -17,7 +17,8 @@ import type { OneStore } from "./store";
 const COLLAPSED_WIDTH = 232;
 const EXPANDED_WIDTH = 304;
 const BAR_HEIGHT = 42;
-const PANEL_GAP = 6;
+const PANEL_GAP = 0;
+const CLOSE_DELAY_MS = 260;
 const STATUSES: AgentStatus[] = ["blocked", "working", "done", "idle"];
 
 /// Always-on-top floating edge shortcut panel:
@@ -29,6 +30,23 @@ export function EdgeBar(props: { store: OneStore }) {
   const hovered = signal(false);
   const pinned = signal(false);
   const hoverStatus = signal<AgentStatus>("blocked");
+  let closeTimer: number | undefined;
+
+  const cancelClose = () => {
+    if (closeTimer !== undefined) {
+      clearTimeout(closeTimer);
+      closeTimer = undefined;
+    }
+  };
+
+  const scheduleClose = () => {
+    cancelClose();
+    if (pinned()) return;
+    closeTimer = setTimeout(() => {
+      closeTimer = undefined;
+      if (!pinned()) hovered.set(false);
+    }, CLOSE_DELAY_MS);
+  };
 
   const agents = () => s.allAgents();
   const counts = () => edgeStatusCounts(agents());
@@ -68,6 +86,7 @@ export function EdgeBar(props: { store: OneStore }) {
   });
 
   const close = () => {
+    cancelClose();
     hovered.set(false);
     pinned.set(false);
   };
@@ -85,6 +104,7 @@ export function EdgeBar(props: { store: OneStore }) {
   };
 
   const enterCounter = (status: AgentStatus) => {
+    cancelClose();
     if (!pinned()) hoverStatus.set(status);
     hovered.set(true);
   };
@@ -102,12 +122,19 @@ export function EdgeBar(props: { store: OneStore }) {
   };
 
   const leaveWindow = () => {
-    if (!pinned()) hovered.set(false);
+    scheduleClose();
   };
 
   return (
-    <View onMouseLeave={leaveWindow} style={{ flex: 1, alignItems: "flex-end", backgroundColor: "transparent" }}>
-      <View style={{ width: COLLAPSED_WIDTH, height: BAR_HEIGHT, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+    <View
+      onMouseEnter={cancelClose}
+      onMouseLeave={leaveWindow}
+      style={{ flex: 1, alignItems: "flex-end", backgroundColor: "transparent" }}
+    >
+      <View
+        onMouseEnter={cancelClose}
+        style={{ width: COLLAPSED_WIDTH, height: BAR_HEIGHT, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+      >
         <View
           style={{
             height: 36,
@@ -200,11 +227,14 @@ export function EdgeBar(props: { store: OneStore }) {
 
       <If when={open()}>
         <View
+          onMouseEnter={cancelClose}
           style={{
             width: EXPANDED_WIDTH,
             height: panelHeight(),
             marginTop: PANEL_GAP,
             borderRadius: 14,
+            borderTopLeftRadius: 14,
+            borderTopRightRadius: 14,
             backgroundColor: "#111419FA",
             borderWidth: 1,
             borderColor: C.borderStrong,
