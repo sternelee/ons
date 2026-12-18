@@ -1122,9 +1122,9 @@ export function ComposerMenu(props: { store: OneStore; agent: Agent | null; onPi
           borderColor: C.border,
           backgroundColor: "#28282C",
           overflow: "hidden",
-          maxWidth: 760,
+          maxWidth: 520,
           width: "100%",
-          alignSelf: "center",
+          alignSelf: "flex-start",
           marginBottom: 2,
         }}
       >
