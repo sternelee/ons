@@ -494,6 +494,15 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 - 文档同步说明 Herdr.app 关闭时不再合并 hc 终端；调试仍可用 `NSH_ONE_DISABLE_HC=1`。
 
 
+### Edge HUD 自动显示 Needs you 卡片
+
+- `src/store.ts` 新增 `edgeAlert` signal：`observeAgentStatus` 检测到 Agent 从其它状态进入 `blocked`
+  且通知未关闭时递增 alert id 并写入 `{ agent, status, at }`；不依赖系统通知权限是否 granted。
+- `EdgeBar.tsx` 通过 effect 监听 `edgeAlert`，自动切到 `blocked` 分组并打开面板，无需手动 hover；
+  `prioritizeEdgeAgent()` 将最新阻塞 Agent 排到列表首位，卡片以 amber 边/底高亮并显示 `NEW` 标记。
+- 自动展开后 12 秒自动收起；鼠标移入面板会取消计时，移出后按原 260ms 延迟关闭；手动点击数字仍可固定，
+  点击卡片进入对应 Chat 会话。Windows/多显示器 bounds 逻辑复用原有 anchor/翻转逻辑，不改变用户拖动位置。
+
 ## 18. Edge HUD 拖动与上下翻转
 
 - `EdgeBar` 使用 NSH `desktop={{ windowDrag: true }}` 让快捷条支持原生窗口拖动；通过 `WindowRef.on("boundsChange")`
@@ -627,10 +636,10 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
       官网“最多两条”的产品约束需核对；Claude Code / Codex 登录状态周期探测未实现。
     - 涉及：`ext/ons-native/src/recap.rs`、`ext/ons-native/src/session.rs`、`ext/ons-native/src/llm.rs`。
 
-14. **Notch 形态**
-    - 现状：已有可拖动/持久化/上下翻转的 Edge HUD（悬浮条 + 数字 hover 面板）；尚未实现 MacBook 刘海区域形态。
-    - 涉及：`src/EdgeBar.tsx`、`src/store.ts`（显示模式设置）、`App.tsx`（overlay Window 定位）。
-    - 验收：可选 Edge / Notch 模式；Notch 模式贴齐顶部安全区并适配多显示器与全屏。
+14. **Notch 形态（暂不考虑）**
+    - 决策：按用户要求，当前不实现 MacBook 刘海形态，只保留可拖动/持久化/上下翻转的 Edge HUD。
+    - 已补充：Needs you 状态转移时 Edge HUD 自动展开 blocked 分组并把新阻塞的 Agent 卡片排到首位/高亮，
+      12 秒后自动收起（鼠标移入取消计时，点击可固定或进入会话）。
 
 15. **终端回退 Chat 与历史导出**
     - 现状：Chat 读本地会话 JSONL；CLI 读 ANSI 终端；没有会话文件时 Chat 为空，只提示无本地对话。

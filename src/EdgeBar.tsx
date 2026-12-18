@@ -9,6 +9,7 @@ import {
   edgePanelFitsAbove,
   edgeStatusCounts,
   latestSessionInfo,
+  prioritizeEdgeAgent,
   projectName,
   STATUS_COLORS,
   STATUS_LABELS,
@@ -22,6 +23,7 @@ const EXPANDED_WIDTH = 304;
 const BAR_HEIGHT = 42;
 const PANEL_GAP = 0;
 const CLOSE_DELAY_MS = 260;
+const AUTO_ALERT_MS = 12000;
 const STATUSES: AgentStatus[] = ["blocked", "working", "done", "idle"];
 
 /// Always-on-top floating edge shortcut panel:
@@ -32,6 +34,8 @@ export function EdgeBar(props: { store: OneStore }) {
   const s = props.store;
   const hovered = signal(false);
   const pinned = signal(false);
+  const autoAlert = signal(false);
+  const highlightAgent = signal<string | null>(null);
   const hoverStatus = signal<AgentStatus>("blocked");
   const savedEdge = s.state().settings;
   const anchor = signal<{ x: number; y: number } | null>(
@@ -40,12 +44,33 @@ export function EdgeBar(props: { store: OneStore }) {
       : null,
   );
   let closeTimer: number | undefined;
+  let autoTimer: number | undefined;
+  let lastAlertId = 0;
 
   const cancelClose = () => {
     if (closeTimer !== undefined) {
       clearTimeout(closeTimer);
       closeTimer = undefined;
     }
+  };
+
+  const cancelAuto = () => {
+    if (autoTimer !== undefined) {
+      clearTimeout(autoTimer);
+      autoTimer = undefined;
+    }
+  };
+
+  const scheduleAutoClose = () => {
+    cancelAuto();
+    if (pinned()) return;
+    autoTimer = setTimeout(() => {
+      autoTimer = undefined;
+      if (!pinned()) {
+        hovered.set(false);
+        autoAlert.set(false);
+      }
+    }, AUTO_ALERT_MS);
   };
 
   const scheduleClose = () => {
@@ -60,7 +85,10 @@ export function EdgeBar(props: { store: OneStore }) {
   const agents = () => s.allAgents();
   const counts = () => edgeStatusCounts(agents());
   const statusList = (): AgentStatus[] => (counts().unknown > 0 ? [...STATUSES, "unknown"] : STATUSES);
-  const filtered = () => edgeAgentsForStatus(agents(), hoverStatus());
+  const filtered = () => {
+    const list = edgeAgentsForStatus(agents(), hoverStatus());
+    return hoverStatus() === "blocked" ? prioritizeEdgeAgent(list, highlightAgent()) : list;
+  };
   const open = () => hovered() || pinned();
   const panelHeight = () => {
     const n = filtered().length;
@@ -129,6 +157,21 @@ export function EdgeBar(props: { store: OneStore }) {
     }
   });
 
+  // Needs-you notifications automatically open the Edge preview to the blocked
+  // agent card, without requiring a hover. The panel closes on its own unless
+  // the user pins it or moves the pointer into it.
+  effect(() => {
+    const alert = s.edgeAlert();
+    if (!alert || alert.id <= lastAlertId) return;
+    lastAlertId = alert.id;
+    hoverStatus.set("blocked");
+    highlightAgent.set(alert.agent);
+    hovered.set(true);
+    autoAlert.set(true);
+    cancelClose();
+    scheduleAutoClose();
+  });
+
   effect(() => {
     const screenList = displays();
     if (!win || screenList.length === 0) return;
@@ -191,8 +234,11 @@ export function EdgeBar(props: { store: OneStore }) {
 
   const close = () => {
     cancelClose();
+    cancelAuto();
     hovered.set(false);
     pinned.set(false);
+    autoAlert.set(false);
+    highlightAgent.set(null);
   };
 
   const focusMain = () => {
@@ -209,11 +255,15 @@ export function EdgeBar(props: { store: OneStore }) {
 
   const enterCounter = (status: AgentStatus) => {
     cancelClose();
+    cancelAuto();
+    autoAlert.set(false);
     if (!pinned()) hoverStatus.set(status);
     hovered.set(true);
   };
 
   const pressCounter = (status: AgentStatus) => {
+    cancelAuto();
+    autoAlert.set(false);
     if (pinned() && hoverStatus() === status) {
       const first = edgeAgentsForStatus(agents(), status)[0];
       if (first) enterAgent(first);
@@ -225,13 +275,19 @@ export function EdgeBar(props: { store: OneStore }) {
     pinned.set(true);
   };
 
+  const enterWindow = () => {
+    cancelClose();
+    cancelAuto();
+    autoAlert.set(false);
+  };
+
   const leaveWindow = () => {
     scheduleClose();
   };
 
   return (
     <View
-      onMouseEnter={cancelClose}
+      onMouseEnter={enterWindow}
       onMouseLeave={leaveWindow}
       style={{
         flex: 1,
@@ -376,8 +432,8 @@ export function EdgeBar(props: { store: OneStore }) {
               {filtered().length} agent{filtered().length === 1 ? "" : "s"}
             </Text>
             <View style={{ flex: 1 }} />
-            <Text style={{ fontSize: 9.5, color: C.faint, numberOfLines: 1 }}>
-              {pinned() ? "click number again to open" : "hover · click to pin"}
+            <Text style={{ fontSize: 9.5, color: autoAlert() && !pinned() ? C.amber : C.faint, numberOfLines: 1 }}>
+              {pinned() ? "click number again to open" : autoAlert() ? "needs you · auto" : "hover · click to pin"}
             </Text>
             <View
               role="button"
@@ -416,10 +472,10 @@ export function EdgeBar(props: { store: OneStore }) {
                         paddingHorizontal: 10,
                         paddingVertical: 8,
                         borderRadius: 10,
-                        backgroundColor: C.card,
+                        backgroundColor: highlightAgent() === a().name ? C.amberSoft : C.card,
                         backdropFilter: C.blur,
-                        borderWidth: 1,
-                        borderColor: C.border,
+                        borderWidth: highlightAgent() === a().name ? 1.5 : 1,
+                        borderColor: highlightAgent() === a().name ? C.amber : C.border,
                         gap: 4,
                       }}
                     >
@@ -427,6 +483,11 @@ export function EdgeBar(props: { store: OneStore }) {
                         <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: C.subtleBg, flexShrink: 0 }}>
                           <Text style={{ fontSize: 9.5, fontWeight: "700", color: C.soft }}>{codingAgentKindLabel(a().kind)}</Text>
                         </View>
+                        <If when={highlightAgent() === a().name}>
+                          <View style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, backgroundColor: C.amberSoft, flexShrink: 0 }}>
+                            <Text style={{ fontSize: 8.5, fontWeight: "800", color: C.amber }}>NEW</Text>
+                          </View>
+                        </If>
                         <Text style={{ fontSize: 12.5, fontWeight: "700", color: C.text, flex: 1, minWidth: 0, numberOfLines: 1 }}>
                           {a().name}
                         </Text>

@@ -176,6 +176,8 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   hover 数字时窗口向左扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
   当快捷条位于屏幕偏下方、下方空间不足时，预览面板自动翻转到快捷条上方显示；
   点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整；
+  **Needs you 自动展开**：Agent 进入 `blocked` 状态时，Edge HUD 自动打开 blocked 分组，将新阻塞 Agent 卡片
+  排到首位并高亮（amber 边框 + NEW），12 秒后自动收起；鼠标移入取消计时，点击卡片直接进入会话；
   面板与状态栏无缝衔接，鼠标移入面板会取消离开计时，移出后延迟 260ms 收起，避免鼠标跨区域时闪烁；
   程序化 `setBounds` 与用户拖动通过 requested bounds 区分，避免窗口状态回写造成的 hover 抖动循环。
 - **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / Memory`，Agents 按项目分组显示 Recap 线程标题；
@@ -195,7 +197,7 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
 - **大附件与端到端临时存储**：当前单文件 8 MB / 总计 12 MB；官网 >5 MB 的一次性密钥临时存储、Cloudflare 帧分片、
   UI 侧 24h 清理与各 Agent 原生附件注入待补。
 - **Bots 完整形态**：命名/头像/启动参数持久化、Server 重启恢复策略；当前支持 Make permanent、Pin、移除与离线唤醒。
-- **Notch 形态**：当前为 Edge HUD；MacBook 刘海区域的显示模式与多显示器适配尚未实现。
+- **Notch 形态**：按用户要求暂不考虑；仅保留 Edge HUD 形态。
 - **Router / Connector 增强**：远端 Router context 走 relay、Receipt 历史、新建 Agent 参数、邀请脚本的 SSH/Agent 安装、
   登录状态探测、签名发布审批式自更新。
 - **多 Mac 主设备切换、账号/订阅/计费**：自托管模式可暂缓；主 Mac 故障转移与官方商业账号体系未复刻。

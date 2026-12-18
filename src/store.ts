@@ -26,6 +26,7 @@ import {
   readScreen,
   threadTitle,
   type Agent,
+  type AgentStatus,
   type AppInfo,
   type Bot,
   type ChatCommand,
@@ -383,6 +384,7 @@ export interface OneStore {
   publishError: Signal<string | null>;
   publishHostId: Signal<string>;
   publishName: Signal<string>;
+  edgeAlert: Signal<{ id: number; agent: string; status: AgentStatus; at: number } | null>;
   agents: () => Agent[];
   allAgents: () => Agent[];
   queue: () => Agent[];
@@ -636,6 +638,8 @@ export function createStore(): OneStore {
   const publishError = signal<string | null>(null);
   const publishHostId = signal("this-device");
   const publishName = signal("This Device");
+  const edgeAlert = signal<{ id: number; agent: string; status: AgentStatus; at: number } | null>(null);
+  let edgeAlertSeq = 0;
 
   let interval: number | undefined;
   let platformInterval: number | undefined;
@@ -1181,6 +1185,10 @@ export function createStore(): OneStore {
       if (!prev || prev === agent.status) continue;
       if (agent.status !== "blocked" && agent.status !== "done") continue;
       if (state().settings.notificationsEnabled === false) continue;
+      if (agent.status === "blocked") {
+        edgeAlertSeq += 1;
+        edgeAlert.set({ id: edgeAlertSeq, agent: agent.name, status: "blocked", at: Date.now() });
+      }
       if (notificationPermission() === "denied" || notificationPermission() === "unavailable") continue;
       const title = `${notificationTitle(agent)} · ${agent.status === "blocked" ? "Needs you" : "Finished"}`;
       const body = notificationBody(agent);
@@ -3301,6 +3309,7 @@ export function createStore(): OneStore {
     publishError,
     publishHostId,
     publishName,
+    edgeAlert,
     pointPath,
     captureBusy,
     speechBusy,

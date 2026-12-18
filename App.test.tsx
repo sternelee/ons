@@ -8,6 +8,7 @@ import {
   edgeAgentsForStatus,
   edgeStatusCounts,
   latestSessionInfo,
+  prioritizeEdgeAgent,
   type Agent,
   type Recap,
 } from "./src/model";
@@ -463,4 +464,30 @@ test("P0: notification settings and router folder browser", async () => {
   await app.keyboard.press("mod+shift+r");
   await app.waitUntil(() => app.texts().join("\n").includes("NEW AGENT FOLDER"));
   expect(app.texts().join("\n")).toContain("Use current folder");
+});
+
+
+test("edge alert ordering: newly blocked agent is shown first in preview", () => {
+  const base: Agent = {
+    name: "a",
+    kind: "claude",
+    status: "blocked",
+    paneId: "w1:p1",
+    workspaceId: "w1",
+    tabId: "t1",
+    cwd: "/tmp/a",
+    title: "A",
+    focused: false,
+    revision: 1,
+    sessionKind: "claude",
+    sessionId: "",
+  };
+  const list = [
+    { ...base, name: "claude-a" },
+    { ...base, name: "codex-b" },
+    { ...base, name: "pi-c" },
+  ];
+  expect(prioritizeEdgeAgent(list, "pi-c").map((a) => a.name)).toEqual(["pi-c", "claude-a", "codex-b"]);
+  expect(prioritizeEdgeAgent(list, "claude-a").map((a) => a.name)).toEqual(["claude-a", "codex-b", "pi-c"]);
+  expect(prioritizeEdgeAgent(list, null).map((a) => a.name)).toEqual(["claude-a", "codex-b", "pi-c"]);
 });

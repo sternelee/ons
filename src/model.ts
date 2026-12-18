@@ -811,6 +811,15 @@ export function edgeAgentsForStatus(agents: Agent[], status: AgentStatus): Agent
 }
 
 /** The latest-session line shown under an agent in the edge panel. */
+/** Puts the newly alerted agent first in the preview list so the card is visible. */
+export function prioritizeEdgeAgent(list: Agent[], target: string | null | undefined): Agent[] {
+  const name = (target ?? "").trim();
+  if (!name) return list;
+  const index = list.findIndex((a) => a.name === name);
+  if (index <= 0) return list;
+  return [list[index], ...list.slice(0, index), ...list.slice(index + 1)];
+}
+
 export function latestSessionInfo(agent: Agent, recap: Recap | null): { title: string; summary: string } {
   const title = recap?.title?.trim() || agent.title?.trim() || agent.name;
   const summary = recap?.summary?.trim()
