@@ -49,6 +49,8 @@ import {
   type TimelinePrompt,
 } from "./model";
 
+const LOCAL_RELAY_SOURCE = "__local__";
+
 const DEMO_AGENTS: Agent[] = [
   {
     name: "demo-claude",
@@ -493,6 +495,7 @@ const DEMO_TIMELINE: Record<string, TimelinePrompt[]> = {
 
 export function createStore(): OneStore {
   const snap = signal<SnapshotEnvelope | null>(null);
+  const localSnap = signal<SnapshotEnvelope | null>(null);
   const state = signal<PersistedState>(defaultState());
   const info = signal<AppInfo>({
     socket: "",
@@ -622,6 +625,33 @@ export function createStore(): OneStore {
     One.saveState(JSON.stringify(state()));
   };
 
+  const readLocalEnvelope = (force = false): SnapshotEnvelope => {
+    const text = force ? One.refresh() : One.snapshot();
+    return parseJson<SnapshotEnvelope>(text, { ok: false, connected: false, error: "bad snapshot" });
+  };
+
+  const localEnvelope = (force = false): SnapshotEnvelope => {
+    const parsed = readLocalEnvelope(force);
+    localSnap.set(parsed);
+    return parsed;
+  };
+
+  const localSnapshot = (force = false): any => {
+    const env = localEnvelope(force) as any;
+    return env?.snapshot ?? env ?? null;
+  };
+
+  const localAgents = (force = false): Agent[] => normalizeAgents(localEnvelope(force));
+
+  const showLocalSource = (): boolean => {
+    if (!relayActive()) return true;
+    const id = relayHostId();
+    if (!id || id === LOCAL_RELAY_SOURCE) return true;
+    return !relayHosts().some((h) => h.hostId === id);
+  };
+
+  const remoteMode = (): boolean => relayActive() && !showLocalSource();
+
   const agents = (): Agent[] => {
     const live = normalizeAgents(snap());
     if (!demo()) return live;
@@ -677,6 +707,8 @@ export function createStore(): OneStore {
 
   const applyEnvelope = (text: string) => {
     const parsed = parseJson<SnapshotEnvelope>(text, { ok: false, connected: false, error: "bad snapshot" });
+    localSnap.set(parsed);
+    if (!showLocalSource()) return;
     snap.set(parsed);
     const current = queue();
     if (inboxIndex() >= current.length) inboxIndex.set(current.length === 0 ? 0 : current.length - 1);
@@ -690,7 +722,8 @@ export function createStore(): OneStore {
   };
 
   const refresh = (force = false) => {
-    if (relayActive()) {
+    const local = localEnvelope(force);
+    if (relayActive() && remoteMode()) {
       if (screen() === "agent" && selected()) {
         if (timelineOpen()) {
           timelineTick += 1;
@@ -703,8 +736,7 @@ export function createStore(): OneStore {
       }
       return;
     }
-    const text = force ? One.refresh() : One.snapshot();
-    applyEnvelope(text);
+    if (showLocalSource()) snap.set(local);
     const name = selected();
     if (screen() === "agent" && name) {
       chatTick += 1;
@@ -735,7 +767,7 @@ export function createStore(): OneStore {
       recap.set(cached);
       return;
     }
-    if (relayActive()) {
+    if (remoteMode()) {
       if (lastInboxKey === inboxKey(top) && tail()) return;
       lastInboxKey = inboxKey(top);
       sendRelayCommand({ action: "read", agent: top.name, lines: 120 }, (msg) => {
@@ -930,7 +962,7 @@ export function createStore(): OneStore {
       if (includeMessages) loadDemoDetail(agent);
       return;
     }
-    if (relayActive()) {
+    if (remoteMode()) {
       if (includeMessages) {
         loadingChat.set(true);
         sendRelayCommand({ action: "messages", agent: name, limit: chatFull() ? 0 : 120 }, (msg) => {
@@ -1074,7 +1106,7 @@ export function createStore(): OneStore {
       refresh(true);
     };
 
-    if (relayActive() && !item.agent.startsWith("demo-")) {
+    if (remoteMode() && !item.agent.startsWith("demo-")) {
       const payload = item.kind === "keys"
         ? { action: "send_keys", agent: item.agent, keys: [item.value] }
         : { action: "prompt", agent: item.agent, text: item.value };
@@ -1250,7 +1282,7 @@ export function createStore(): OneStore {
 
   const mediaSrc = (src: string, path?: string): string => {
     const p = mediaPathOf(src, path);
-    if (!relayActive() || !p || p.startsWith("data:") || p.startsWith("http")) return src;
+    if (!remoteMode() || !p || p.startsWith("data:") || p.startsWith("http")) return src;
     return mediaUrls()[p] ?? "";
   };
 
@@ -1261,7 +1293,7 @@ export function createStore(): OneStore {
   };
 
   const resolveMediaPaths = (paths: string[]) => {
-    if (!relayActive()) return;
+    if (!remoteMode()) return;
     const current = mediaUrls();
     const errors = mediaErrors();
     const missing = paths.filter((p) => p && !current[p] && !errors[p] && !inflightMedia.has(p));
@@ -1308,7 +1340,7 @@ export function createStore(): OneStore {
       timelineLoading.set(false);
       return;
     }
-    if (relayActive()) {
+    if (remoteMode()) {
       sendRelayCommand({ action: "timeline", agent: agent.name, kind: agent.kind, cwd: agent.cwd, sessionId: agent.sessionId }, (msg) => {
         if (key !== timelineKey) return;
         timelineLoading.set(false);
@@ -1389,7 +1421,7 @@ export function createStore(): OneStore {
   };
 
   const focusAgent = (agent: Agent) => {
-    if (relayActive() && !agent.name.startsWith("demo-")) {
+    if (remoteMode() && !agent.name.startsWith("demo-")) {
       sendRelayCommand({ action: "focus", agent: agent.name }, (msg) => {
         showToast(msg.ok ? `Focused ${agent.name} on ${relayHostName()}` : `Focus failed: ${msg.error ?? "unknown error"}`);
       });
@@ -1412,7 +1444,7 @@ export function createStore(): OneStore {
       showToast("Demo agents are not attached to a terminal");
       return;
     }
-    if (relayActive()) {
+    if (remoteMode()) {
       sendRelayCommand({ action: "prompt", agent: agent.name, text: command }, (msg) => {
         if (!msg.ok) showToast(`Could not send: ${msg.error ?? "unknown error"}`);
         else {
@@ -1461,7 +1493,7 @@ export function createStore(): OneStore {
       return;
     }
     const keys = Array.from({ length: steps }, () => "shift+tab");
-    if (relayActive()) {
+    if (remoteMode()) {
       sendRelayCommand({ action: "send_keys", agent: agent.name, keys }, (msg) => {
         if (!msg.ok) showToast(`Could not switch mode: ${msg.error ?? "unknown error"}`);
         else {
@@ -1484,7 +1516,7 @@ export function createStore(): OneStore {
   };
 
   const ensureChatExtras = (agent: Agent) => {
-    const key = `${relayHostId() ?? "local"}|${agent.name}|${agent.kind}|${agent.cwd}`;
+    const key = `${remoteMode() ? relayHostId() : "local"}|${agent.name}|${agent.kind}|${agent.cwd}`;
     if (chatExtrasKey === key) return;
     chatExtrasKey = key;
     if (agent.name.startsWith("demo-")) {
@@ -1498,7 +1530,7 @@ export function createStore(): OneStore {
     chatFiles.set([]);
     chatCommandsLoading.set(true);
     chatFilesLoading.set(true);
-    if (relayActive()) {
+    if (remoteMode()) {
       sendRelayCommand({ action: "commands", agent: agent.name, kind: agent.kind, cwd: agent.cwd }, (msg) => {
         if (chatExtrasKey !== key) return;
         chatCommandsLoading.set(false);
@@ -2060,6 +2092,7 @@ export function createStore(): OneStore {
 
   const relayHostName = () => {
     const id = relayHostId();
+    if (!id || id === LOCAL_RELAY_SOURCE) return "This device";
     const host = relayHosts().find((h) => h.hostId === id);
     return host?.name || id || "relay";
   };
@@ -2106,7 +2139,7 @@ export function createStore(): OneStore {
   };
 
   const applyRemoteSnapshot = (hostId: string, snapshot: any, force: boolean) => {
-    if (hostId !== relayHostId()) return;
+    if (!remoteMode() || hostId !== relayHostId()) return;
     snap.set({
       ok: true,
       connected: true,
@@ -2146,25 +2179,26 @@ export function createStore(): OneStore {
         const list: RelayHost[] = Array.isArray(msg.hosts) ? msg.hosts : [];
         relayHosts.set(list);
         let id = relayHostId();
-        if (!id || !list.some((h) => h.hostId === id)) {
-          const first = list.find((h) => h.online) ?? list[0];
-          id = first ? first.hostId : null;
-          relayHostId.set(id);
+        if (!id) id = LOCAL_RELAY_SOURCE;
+        if (id !== LOCAL_RELAY_SOURCE && !list.some((h) => h.hostId === id)) {
+          id = LOCAL_RELAY_SOURCE;
         }
-        if (id) {
-          persistRelayHost(id);
-          sendRelayRaw({ t: "subscribe", hostId: id });
-          const host = list.find((h) => h.hostId === id);
-          if (host?.snapshot) {
-            applyRemoteSnapshot(id, host.snapshot, true);
-            if (!host.online) {
-              snap.update((prev) => (prev ? { ...prev, connected: false, error: "Host offline" } : prev));
-            }
-          } else {
-            snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: snap()?.events ?? 0, snapshot: { agents: [], panes: [] }, error: null });
+        relayHostId.set(id);
+        persistRelayHost(id);
+        if (id === LOCAL_RELAY_SOURCE) {
+          const local = localSnap() ?? localEnvelope(false);
+          snap.set(local);
+          break;
+        }
+        sendRelayRaw({ t: "subscribe", hostId: id });
+        const host = list.find((h) => h.hostId === id);
+        if (host?.snapshot) {
+          applyRemoteSnapshot(id, host.snapshot, true);
+          if (!host.online) {
+            snap.update((prev) => (prev ? { ...prev, connected: false, error: "Host offline" } : prev));
           }
         } else {
-          snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: 0, snapshot: { agents: [], panes: [] }, error: null });
+          snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: snap()?.events ?? 0, snapshot: { agents: [], panes: [] }, error: null });
         }
         break;
       }
@@ -2213,6 +2247,7 @@ export function createStore(): OneStore {
     }
     relayPending.clear();
     chatExtrasKey = "";
+    if (!relayHostId()) relayHostId.set(LOCAL_RELAY_SOURCE);
     mediaUrls.set({});
     mediaErrors.set({});
     inflightMedia.clear();
@@ -2285,7 +2320,8 @@ export function createStore(): OneStore {
     relayState.set("off");
     relayError.set(null);
     relayHosts.set([]);
-    relayHostId.set(null);
+    relayHostId.set(LOCAL_RELAY_SOURCE);
+    snap.set(localEnvelope(false));
     const sharing = publishState() === "on" || publishState() === "connecting";
     if (!sharing) {
       relayUrl.set("");
@@ -2295,8 +2331,8 @@ export function createStore(): OneStore {
     state.set({
       ...prev,
       settings: sharing
-        ? { ...prev.settings, relayHostId: "" }
-        : { ...prev.settings, relayUrl: "", relayToken: "", relayHostId: "" },
+        ? { ...prev.settings, relayHostId: LOCAL_RELAY_SOURCE }
+        : { ...prev.settings, relayUrl: "", relayToken: "", relayHostId: LOCAL_RELAY_SOURCE },
     });
     persist();
     showToast(sharing ? "Relay viewer disconnected (sharing stays on)" : "Relay disconnected");
@@ -2311,24 +2347,19 @@ export function createStore(): OneStore {
     timelineKey = "";
     relayHostId.set(hostId);
     persistRelayHost(hostId);
-    sendRelayRaw({ t: "subscribe", hostId });
-    const host = relayHosts().find((h) => h.hostId === hostId);
     selected.set(null);
     screen.set("inbox");
     lastInboxKey = "";
+    if (hostId === LOCAL_RELAY_SOURCE) {
+      snap.set(localEnvelope(false));
+      refresh(false);
+      return;
+    }
+    sendRelayRaw({ t: "subscribe", hostId });
+    const host = relayHosts().find((h) => h.hostId === hostId);
     if (host?.snapshot) applyRemoteSnapshot(hostId, host.snapshot, true);
     else snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: 0, snapshot: { agents: [], panes: [] }, error: null });
   };
-
-  const localEnvelope = (force = false) => parseJson<SnapshotEnvelope>(
-    force ? One.refresh() : One.snapshot(),
-    { ok: false, connected: false },
-  );
-  const localSnapshot = (force = false): any => {
-    const env = localEnvelope(force) as any;
-    return env?.snapshot ?? env ?? null;
-  };
-  const localAgents = (force = false): Agent[] => normalizeAgents(localEnvelope(force));
 
   const publishHostLabel = () => (publishHostId().trim() || "this-device").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 64) || "this-device";
 
@@ -2657,7 +2688,7 @@ export function createStore(): OneStore {
     const savedSettings = state().settings;
     relayUrl.set(savedSettings.relayUrl ?? "");
     relayToken.set(savedSettings.relayToken ?? "");
-    relayHostId.set(savedSettings.relayHostId ? savedSettings.relayHostId : null);
+    relayHostId.set(savedSettings.relayHostId || LOCAL_RELAY_SOURCE);
     const isMac = info().platform === "macos";
     publishHostId.set(savedSettings.publishHostId || (isMac ? "this-mac" : "this-device"));
     publishName.set(savedSettings.publishName || (isMac ? "My Mac" : "This Device"));

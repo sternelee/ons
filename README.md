@@ -117,6 +117,8 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
 - **桌面端/移动端内置 Connector（Share this device）**：
   - Machines 页面新增 `Share this device · Desktop connector` 卡片：填写 host id / display name 后一键
     `Share this device` / `Stop sharing`，应用自身通过 `/agent` 主动连接 relay（与查看端的 `/ws` 连接独立）
+  - 查看端始终保留本机数据源：relay 连接后 host 切换包含 `This device`（`__local__`），默认显示本机
+    herdr agents；只有显式选择远端 host 才切换到远端快照，避免空 relay/无 connector 时桌面端 agents 消失
   - 发布模式复用本地 Rust 控制面：每 2 秒推送本机 herdr/Herdr.app 快照；响应 Web/远端客户端命令
     `snapshot / list / messages / read / timeline / commands / files / media / prompt / send_keys / focus / start_agent`
   - 与 `ons-connector` 同协议，兼容 Rust `ons-relay` 和 Cloudflare Worker；支持 token、自动重连、配置持久化与

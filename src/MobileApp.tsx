@@ -78,7 +78,9 @@ export function MobileApp(props: { store: OneStore }) {
           <Text style={{ fontSize: 14, fontWeight: "800", color: C.text, numberOfLines: 1 }}>One</Text>
           <Text style={{ fontSize: 9.5, color: C.muted, numberOfLines: 1 }}>
             {s.relayState() === "on"
-              ? `relay · ${s.relayHosts().find((h) => h.hostId === s.relayHostId())?.name || "connected"} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}`
+              ? s.relayHostId() === "__local__"
+                ? `relay · this device · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}`
+                : `relay · ${s.relayHosts().find((h) => h.hostId === s.relayHostId())?.name || "connected"} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}`
               : env()?.connected ? `herdr ${env()?.version ?? ""} · ${s.agents().length} agent${s.agents().length === 1 ? "" : "s"}` : "herdr offline"}
           </Text>
         </View>

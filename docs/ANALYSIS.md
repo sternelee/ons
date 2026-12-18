@@ -434,6 +434,10 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   mediaUrl/sendPrompt/sendKeys/focusAgent/startAgent`），动作与 Rust `ons-connector` 对齐：
   snapshot/list/echo/media/commands/files/pane_read/messages/timeline/read/prompt/send_keys/focus/start_agent；
   未知动作与 E2EE envelope 返回明确错误。新增 Rust 导出 `One.mediaUrl(path)`。
+- 本地数据源保护：新增 `localSnap` 独立记录本机快照，`showLocalSource / remoteMode` 区分数据源；
+  relay 连接始终保留 `This device`（持久化 `relayHostId:"__local__"`）host chip，默认不覆盖本机 agents，
+  仅在用户显式选择远端 host 后 `applyRemoteSnapshot` 才覆盖 `snap`，且命令/媒体/Timeline 路由按 `remoteMode`
+  选择本地 Rust 或 relay 路径；断开查看端时恢复本机快照与本地默认源。
 - UI：Machines 新增 `Share this device · Desktop connector` 卡片（host id、display name、状态 pill、
   Share this device / Stop sharing、发布说明与错误提示）；RelayClientCard 文案更新为查看端并指向下方共享卡片。
 - 验证：UI 测试覆盖发布卡片与空 URL 错误；本地 `wrangler dev` + headless 桌面 App 联调确认桌面作为
