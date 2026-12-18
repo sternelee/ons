@@ -296,23 +296,12 @@ function AgentBody(props: { store: OneStore }) {
             role="button"
             accessibilityLabel="Attach files"
             tooltip="Attach files (max 8 MB each)"
-            onPress={() => s.pickAttachments(false)}
+            onPress={() => s.pickAttachments()}
             hoverStyle={{ backgroundColor: C.hoverBg }}
             activeStyle={{ opacity: 0.7 }}
             style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           >
             <Lucide icon={AppIcons.Paperclip} size={15} color={s.draftAttachments().length > 0 ? C.accent : C.soft} />
-          </View>
-          <View
-            role="button"
-            accessibilityLabel="Attach photos"
-            tooltip="Attach photos"
-            onPress={() => s.pickAttachments(true)}
-            hoverStyle={{ backgroundColor: C.hoverBg }}
-            activeStyle={{ opacity: 0.7 }}
-            style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-          >
-            <Lucide icon={AppIcons.Image} size={15} color={C.soft} />
           </View>
           <Input
             testID="composer-input"

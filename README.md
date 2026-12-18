@@ -144,7 +144,7 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
 - **通知闭环**：`Notifications` 接入桌面 / iOS / Web；Agent 从任意状态进入 `blocked` / `done` 时弹出系统通知
   （标题 + 摘要/问题，静音跟随 Sound 开关），点击通知自动切到对应 host 与 Agent；Dock/主屏 badge 显示阻塞数；
   设置页新增 Notifications 开关与系统权限状态；内置 Relay Web UI 同步支持浏览器通知与点击定位。
-- **附件发送**：Composer 新增文件/图片按钮、粘贴与拖拽上传、附件 chip（名称/大小/移除）；本机保存到
+- **附件发送**：Composer 新增文件按钮、粘贴与拖拽上传（支持图片文件）、附件 chip（名称/大小/移除）；本机保存到
   `~/.config/nsh-one/attachments/<agent>/`，远端 Connector 保存到 `~/.cache/one-node/attachments/<agent>/`
   并在 24 小时后清理；提示词自动附带本地附件路径；单文件 8 MB、总计 12 MB、最多 12 个；Web UI 同步支持。
 - **Stop / Kill Agent**：Agent 头部新增 Stop（Escape）与 Kill（关闭 herdr pane / `hc kill` / 远端

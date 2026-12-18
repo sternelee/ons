@@ -524,7 +524,7 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
   设置持久化 `settings.notificationsEnabled`，badge 显示阻塞数；Web UI 使用浏览器 Notification API。
 - **附件**：`ext/ons-native/src/attachments.rs` 解码 base64、校验 8 MB/12 MB/12 个限制、0600 写入并保留
   24h 清理；`One.sendPromptWithAttachments` 与 Connector `prompt.attachments` 把路径追加到提示词；
-  Composer 支持 Picker、粘贴、拖拽、附件 chip；`read_file_attachment` 读取拖入的 `file:` URL。
+  Composer 提供统一文件按钮（Picker `pickFiles`，支持图片文件）、粘贴、拖拽与附件 chip；`read_file_attachment` 读取拖入的 `file:` URL。
 - **Stop / Kill**：`One.stopAgent`（Escape）与 `One.killAgent`（herdr `pane.close` / `hc kill`）；
   Connector `stop_agent` / `kill_agent`；桌面 publisher 同动作；UI 带 Kill 确认弹窗。
 - **Connector 运维**：配置 `connector.json` + `pair/status/doctor/unpair/update`；Linux systemd user unit；

@@ -448,7 +448,7 @@ export interface OneStore {
   attachmentBusy: Signal<boolean>;
   addDraftFiles: (items: Array<{ file: File | null; name: string; type: string; size: number; status?: string }>) => void;
   addDraftUris: (uris: string[]) => void;
-  pickAttachments: (imagesOnly?: boolean) => void;
+  pickAttachments: () => void;
   removeDraftAttachment: (id: string) => void;
   clearDraftAttachments: () => void;
   notificationPermission: Signal<string>;
@@ -1331,15 +1331,14 @@ export function createStore(): OneStore {
       attachmentBusy.set(false);
     })();
   };
-  const pickAttachments = (imagesOnly = false) => {
+  const pickAttachments = () => {
     if (attachmentBusy()) return;
-    const pick = imagesOnly
-      ? Picker.pickImages({ multiple: true, limit: 12, maxDimension: 2400 })
-        .then((picked) => picked.map((p) => ({ file: p.file, name: p.file.name || "image.jpg", type: p.file.type || "image/jpeg", size: p.file.size })))
-      : Picker.pickFiles({ multiple: true, limit: 12, maxSize: 8 * 1024 * 1024 })
-        .then((picked) => picked.map((p) => ({ file: p.file, name: p.name, type: p.type, size: p.size, status: p.status })));
-    pick
-      .then((items) => addDraftFiles(items))
+    Picker.pickFiles({ multiple: true, limit: 12, maxSize: 8 * 1024 * 1024 })
+      .then((picked) =>
+        addDraftFiles(
+          picked.map((p) => ({ file: p.file, name: p.name, type: p.type, size: p.size, status: p.status })),
+        ),
+      )
       .catch((error) => showToast(`Picker unavailable: ${String(error)}`));
   };
   const removeDraftAttachment = (id: string) => {
