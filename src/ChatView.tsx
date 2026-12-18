@@ -834,13 +834,19 @@ export function ChatPane(props: { store: OneStore }) {
               <SuggestionRow badge="Esc" label="Back to Inbox" onPress={s.backToInbox} />
             </View>
 
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
               <If when={r()?.redacted}>
                 <Pill label="REDACTED" color="#9BE7B7" bg={C.greenSoft} />
               </If>
-              <Text style={{ fontSize: 10.5, color: C.faint }}>
-                Recap from {s.chatSource() || "local session file"} · secrets redacted locally
-              </Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1, flexShrink: 1 }}>
+                  Recap from {(() => {
+                    const src = s.chatSource() || "local session file";
+                    if (src.includes("/")) return src.split("/").filter(Boolean).pop() || src;
+                    return src;
+                  })()} · secrets redacted locally
+                </Text>
+              </View>
             </View>
           </Card>
         </If>

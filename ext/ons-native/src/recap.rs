@@ -12,11 +12,43 @@ fn first_line(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn is_terminal_chrome(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    // Claude Code's welcome logo is drawn with Unicode block glyphs; when a
+    // terminal tail is flattened into a recap sentence those shapes split
+    // around the banner text ("Claude Code v…", model, billing, cwd).
+    let block_glyphs = trimmed
+        .chars()
+        .filter(|c| matches!(c, '▐' | '▛' | '█' | '▜' | '▌' | '▝' | '▘' | '▖' | '▗' | '▚' | '▞' | '▙' | '▟'))
+        .count();
+    if block_glyphs >= 2 {
+        return true;
+    }
+    if trimmed.starts_with('▐') || trimmed.starts_with('▝') || trimmed.starts_with('▘') {
+        return true;
+    }
+    if trimmed.contains("Claude Code v")
+        || trimmed.contains("API Usage Billing")
+        || trimmed.contains("routing group")
+    {
+        return true;
+    }
+    // Bare terminal prompt / cwd banner line (e.g. "~/www/github/ons >").
+    let stripped = trimmed.trim_end_matches('>').trim();
+    if stripped.starts_with("~/") && !stripped.contains(' ') {
+        return true;
+    }
+    false
+}
+
 fn clean_preview(text: &str, max: usize) -> String {
     let flat = text
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty())
+        .filter(|l| !is_terminal_chrome(l))
         .collect::<Vec<_>>()
         .join(" ");
     let flat = flat
@@ -171,4 +203,15 @@ mod tests {
         assert!(value["metrics"].as_array().unwrap().len() >= 1);
         assert!(value["nextSteps"].as_array().unwrap().len() <= 2);
     }
+    #[test]
+    fn strips_claude_banner_logo_from_recap() {
+        let tail = "▐▛███▜▌   Claude Code v2.1.348\n▝▜█████▛▘  auto · routing group · API Usage Billing\n  ▘▘ ▝▝    ~/www/github/ons >\n● Hi! What can I help you with in ons? Also, I notice this project does…";
+        let value = build("claude", "/Users/you/www/github/ons", tail);
+        let summary = value["summary"].as_str().unwrap();
+        assert!(!summary.contains("▐"), "summary: {summary}");
+        assert!(!summary.contains("Claude Code v"), "summary: {summary}");
+        assert!(!summary.contains("API Usage Billing"), "summary: {summary}");
+        assert!(summary.contains("Hi! What can I help you with in ons?"), "summary: {summary}");
+    }
+
 }

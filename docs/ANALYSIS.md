@@ -443,3 +443,13 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 - 验证：UI 测试覆盖发布卡片与空 URL 错误；本地 `wrangler dev` + headless 桌面 App 联调确认桌面作为
   connector 注册成功、`/api/hosts` 出现 `desktop-smoke` 与本地 agent 快照，远端 `/ws` 发 `snapshot` 与
   `commands` 得到 `ok:true` 且返回 agent 数与 114 条命令。
+
+
+## 16. Recap 卡片显示修复
+
+- 终端尾部 Recap 会混入 Claude Code 启动横幅（`▐▛███▜▌` 等 ASCII logo、`Claude Code v2.1.348`、
+  `auto · routing group · API Usage Billing`、cwd 行），合并成一句话后在卡片里表现为 logo 上下拆分乱码。
+- `recap.rs` 新增 `is_terminal_chrome` 过滤 block glyph 行、Claude Code 横幅行和裸 cwd 行，并新增 Rust 测试。
+- 前端 `buildRecap` 在本机模式下优先读取会话最后一条 assistant 文本再交给 `One.recap`，仅在无会话文本时回退
+  清理后的 pane 输出；检测旧版已保存 Recap 是否含 banner/block 字符并自动重建。
+- Recap 卡片底部来源行改为 flex + minWidth:0 + numberOfLines:1，并只显示源文件名，避免长 JSONL 路径溢出卡片。

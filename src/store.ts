@@ -672,7 +672,21 @@ export function createStore(): OneStore {
     });
   };
 
-  const groupRecap = (agent: Agent): Recap | null => state().recaps[agent.name] ?? (agent.name.startsWith("demo-") ? DEMO_RECAPS[agent.name] ?? null : null);
+  const recapNeedsRefresh = (value: Recap | null | undefined): boolean => {
+    if (!value) return false;
+    const raw = [
+      value.title ?? "",
+      value.summary ?? "",
+      ...(value.items ?? []).map((item) => item.text ?? ""),
+    ].join(" ");
+    return /[▐▛█▜▌▝▘▖▗▚▞▙▟]|Claude Code v\d|API Usage Billing|routing group/.test(raw);
+  };
+
+  const groupRecap = (agent: Agent): Recap | null => {
+    const saved = state().recaps[agent.name];
+    if (saved && !recapNeedsRefresh(saved)) return saved;
+    return agent.name.startsWith("demo-") ? DEMO_RECAPS[agent.name] ?? null : null;
+  };
 
   const queue = (): Agent[] => {
     const archived = new Set(state().archived);
@@ -695,7 +709,7 @@ export function createStore(): OneStore {
   const recapFor = (agent: Agent | null): Recap | null => {
     if (!agent) return null;
     const saved = state().recaps[agent.name];
-    if (saved) return saved;
+    if (saved && !recapNeedsRefresh(saved)) return saved;
     if (agent.name.startsWith("demo-")) return DEMO_RECAPS[agent.name] ?? null;
     const list = queue();
     const top = list[Math.min(inboxIndex(), Math.max(0, list.length - 1))];
@@ -777,10 +791,11 @@ export function createStore(): OneStore {
         options.set(top.status === "blocked" ? parseOptions(text) : []);
         if (top.status === "done") {
           const saved = state().recaps[top.name];
-          if (saved) recap.set(saved);
+          if (saved && !recapNeedsRefresh(saved)) recap.set(saved);
           else if (text) buildRecap(top, text);
         } else if (top.status === "blocked") {
-          recap.set(state().recaps[top.name] ?? null);
+          const saved = state().recaps[top.name];
+          recap.set(saved && !recapNeedsRefresh(saved) ? saved : null);
         }
       });
       return;
@@ -793,11 +808,11 @@ export function createStore(): OneStore {
     options.set(top.status === "blocked" ? parseOptions(text) : []);
     if (top.status === "done") {
       const saved = state().recaps[top.name];
-      if (saved) recap.set(saved);
+      if (saved && !recapNeedsRefresh(saved)) recap.set(saved);
       else buildRecap(top, text);
     } else if (top.status === "blocked") {
       const saved = state().recaps[top.name];
-      recap.set(saved ?? null);
+      recap.set(saved && !recapNeedsRefresh(saved) ? saved : null);
     }
   };
 
@@ -870,8 +885,26 @@ export function createStore(): OneStore {
   };
 
   const buildRecap = (agent: Agent, text: string) => {
+    // Prefer the last assistant reply from the session file over raw terminal
+    // output, which can include welcome banners, ASCII logos and status chrome.
+    let sourceText = text;
+    if (!remoteMode() && !agent.name.startsWith("demo-")) {
+      const session = parseJson<{ ok: boolean; messages?: ChatMessage[] }>(
+        One.session(agent.kind, agent.sessionId, agent.cwd, 20),
+        { ok: false, messages: [] },
+      );
+      if (session.ok) {
+        const list = session.messages ?? [];
+        for (let i = list.length - 1; i >= 0; i -= 1) {
+          if (list[i].role === "assistant" && (list[i].text ?? "").trim()) {
+            sourceText = list[i].text.trim();
+            break;
+          }
+        }
+      }
+    }
     const result = parseJson<Recap>(
-      One.recap(agent.kind, agent.cwd, text),
+      One.recap(agent.kind, agent.cwd, sourceText),
       {
         title: `${agent.kind} · ${agent.name}`,
         summary: "No recap available yet.",
@@ -997,10 +1030,11 @@ export function createStore(): OneStore {
         options.set(agent.status === "blocked" ? parseOptions(text) : []);
         if (agent.status === "blocked" || agent.status === "done") {
           const saved = state().recaps[agent.name];
-          if (saved) recap.set(saved);
+          if (saved && !recapNeedsRefresh(saved)) recap.set(saved);
           else if (text) buildRecap(agent, text);
         } else {
-          recap.set(state().recaps[agent.name] ?? null);
+          const saved = state().recaps[agent.name];
+          recap.set(saved && !recapNeedsRefresh(saved) ? saved : null);
         }
       });
       return;
@@ -1040,13 +1074,14 @@ export function createStore(): OneStore {
     options.set(agent.status === "blocked" ? parseOptions(text) : []);
     if (agent.status === "blocked" || agent.status === "done") {
       const saved = state().recaps[agent.name];
-      if (saved) {
+      if (saved && !recapNeedsRefresh(saved)) {
         recap.set(saved);
       } else if (text) {
         buildRecap(agent, text);
       }
     } else {
-      recap.set(state().recaps[agent.name] ?? null);
+      const saved = state().recaps[agent.name];
+      recap.set(saved && !recapNeedsRefresh(saved) ? saved : null);
     }
   };
 
