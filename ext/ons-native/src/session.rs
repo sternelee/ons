@@ -1203,6 +1203,45 @@ impl ClaudeState {
         Self::default()
     }
 
+    fn handle_local_command(&mut self, content: &str, at: Option<&str>) {
+        parse_local_meta(content, &mut self.meta);
+        if content.contains("<command-name>") {
+            if let Some(slash) = slash_from_wrapper(content) {
+                let duplicate = self
+                    .messages
+                    .last()
+                    .and_then(|m| m.get("text").and_then(Value::as_str))
+                    == Some(slash.as_str());
+                if !duplicate {
+                    push_user_message(&mut self.messages, &slash, at);
+                    self.cur_idx = None;
+                }
+            }
+        }
+        if content.contains("<local-command-stdout>") {
+            let text = strip_ansi(&strip_tags(content)).trim().to_owned();
+            if !text.is_empty() {
+                let duplicate = self
+                    .messages
+                    .last()
+                    .map(|m| m.get("role").and_then(Value::as_str) == Some("assistant")
+                        && m.get("text").and_then(Value::as_str) == Some(text.as_str()))
+                    .unwrap_or(false);
+                if !duplicate {
+                    self.messages.push(json!({
+                        "role": "assistant",
+                        "at": at,
+                        "ts": at,
+                        "done": at,
+                        "text": text,
+                        "blocks": [{"kind": "text", "text": text}],
+                    }));
+                    self.cur_idx = None;
+                }
+            }
+        }
+    }
+
     fn ensure_cur(&mut self, at: Option<&str>) -> usize {
         if self.cur_idx.is_none() {
             self.messages.push(json!({
@@ -1288,7 +1327,7 @@ impl ClaudeState {
         }
         if kind == "system" && e.get("subtype").and_then(Value::as_str) == Some("local_command") {
             if let Some(out) = e.get("content").and_then(Value::as_str) {
-                parse_local_meta(out, &mut self.meta);
+                self.handle_local_command(out, at.as_deref());
             }
             return;
         }
@@ -1296,7 +1335,7 @@ impl ClaudeState {
             let msg = e.get("message").cloned().unwrap_or(Value::Null);
             let content = msg.get("content").cloned().unwrap_or(Value::Null);
             if content.is_string() && content.as_str().unwrap_or("").contains("local-command-stdout") {
-                parse_local_meta(content.as_str().unwrap_or(""), &mut self.meta);
+                self.handle_local_command(content.as_str().unwrap_or(""), at.as_deref());
             }
             if e.get("isMeta").and_then(Value::as_bool).unwrap_or(false) {
                 return;
@@ -3254,5 +3293,33 @@ mod tests {
         let models = controls["model"]["options"].as_array().unwrap();
         assert_eq!(models.len(), 2);
         assert!(models.iter().any(|m| m["value"] == "group/auto[1m]" && m["label"] == "auto · routing group"));
+    }
+
+    #[test]
+    fn claude_local_slash_commands_appear_in_chat() {
+        let lines = vec![
+            json!({
+                "type":"system","subtype":"local_command",
+                "timestamp":"2026-01-01T00:00:01Z",
+                "content":"<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>group/auto[1m]</command-args>"
+            }).to_string(),
+            json!({
+                "type":"system","subtype":"local_command",
+                "timestamp":"2026-01-01T00:00:02Z",
+                "content":"<local-command-stdout>Set model to `auto · routing group`</local-command-stdout>"
+            }).to_string(),
+        ];
+        let mut state = ClaudeState::new();
+        let cat = json!({"models":{},"order":[],"aliases":{}});
+        for line in lines {
+            state.feed_line(&line, &cat);
+        }
+        let out = state.output(20);
+        let msgs = out["messages"].as_array().unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0]["role"], "user");
+        assert_eq!(msgs[0]["text"], "/model group/auto[1m]");
+        assert_eq!(msgs[1]["role"], "assistant");
+        assert_eq!(msgs[1]["text"], "Set model to `auto · routing group`");
     }
 }

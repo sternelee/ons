@@ -100,3 +100,38 @@ export function suggestionWindow(total: number, selected: number, size = 10): { 
   const start = Math.max(0, Math.min(total - size, selected - Math.floor(size / 2)));
   return { start, end: start + size };
 }
+
+
+export function slashCommandName(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("/")) return "";
+  const token = trimmed.slice(1).split(/\s+/, 1)[0] ?? "";
+  return token.toLowerCase().split(":").pop() ?? token.toLowerCase();
+}
+
+/** Commands whose argument hint is required (`<path>`) should not send bare. */
+export function slashCommandRequiresArg(args?: string | null): boolean {
+  return (args ?? "").trim().startsWith("<");
+}
+
+const INTERACTIVE_SLASH_COMMANDS = new Set([
+  "agents",
+  "config",
+  "hooks",
+  "login",
+  "logout",
+  "mcp",
+  "memory",
+  "permissions",
+  "plugin",
+  "resume",
+  "rewind",
+  "statusline",
+  "theme",
+  "vim",
+]);
+
+/** Commands that open an in-terminal TUI menu and need arrow/Enter keys. */
+export function isInteractiveSlashCommand(text: string): boolean {
+  return INTERACTIVE_SLASH_COMMANDS.has(slashCommandName(text));
+}

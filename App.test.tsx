@@ -1,6 +1,7 @@
 // Headless UI tests for One's inbox, undo buffer and diagnostics.
 import { expect, open, test } from "nsh/test";
 import { parseAnsi } from "./src/ansi";
+import { isInteractiveSlashCommand, slashCommandName, slashCommandRequiresArg } from "./src/composer";
 import { C, displayStyle, setDisplayStyle } from "./src/theme";
 import {
   codingAgentKindLabel,
@@ -248,7 +249,7 @@ test("slash commands: menu, keyboard navigation, args and @ files", async () => 
 
   await app.type("id:composer-input", "/");
   let snap = app.texts().join("\n");
-  expect(snap).toContain("Slash commands · 9");
+  expect(snap).toContain("Slash commands · 10");
   expect(snap).toContain("/model");
   expect(snap).toContain("[model]");
   expect(snap).toContain("Choose the model");
@@ -510,4 +511,39 @@ test("slash /model opens the argument picker instead of sending a no-op", async 
   await app.keyboard.press("enter");
   expect(app.value("id:composer-input")).toBe("/model opus ");
   await app.keyboard.press("escape");
+});
+
+
+test("slash helpers classify required args and interactive TUI commands", () => {
+  expect(slashCommandName("/model group/auto[1m]")).toBe("model");
+  expect(slashCommandName("hello")).toBe("");
+  expect(slashCommandRequiresArg("<path>")).toBe(true);
+  expect(slashCommandRequiresArg("[PR]")).toBe(false);
+  expect(isInteractiveSlashCommand("/config")).toBe(true);
+  expect(isInteractiveSlashCommand("/model group/auto[1m]")).toBe(false);
+  expect(isInteractiveSlashCommand("/status")).toBe(false);
+});
+
+test("slash commands: required args wait for input, interactive commands switch to CLI", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+  await app.press("Agent demo-claude");
+
+  await app.type("id:composer-input", "/add-dir");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("/add-dir ");
+  expect(app.texts().join("\n")).not.toContain("Demo agents are not attached to a terminal");
+
+  await app.type("id:composer-input", "src");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("");
+  expect(app.texts().join("\n")).toContain("Demo agents are not attached to a terminal");
+
+  await app.press("Terminal view");
+  expect(app.texts().join("\n")).toContain("TUI KEYS");
+  expect(app.texts().join("\n")).toContain("←");
+  expect(app.texts().join("\n")).toContain("→");
 });

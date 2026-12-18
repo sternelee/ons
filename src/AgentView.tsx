@@ -372,7 +372,28 @@ function AgentBody(props: { store: OneStore }) {
           <ComposerChips store={s} agent={a()} />
         </If>
         <If when={s.view() === "terminal"}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, flexWrap: "wrap" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 4, flexWrap: "wrap" }}>
+            <Text style={{ fontSize: 10, fontWeight: "700", color: C.muted, letterSpacing: 0.3 }}>TUI KEYS</Text>
+            <Each of={[
+              { key: "up", label: "↑", name: "Up" },
+              { key: "down", label: "↓", name: "Down" },
+              { key: "left", label: "←", name: "Left" },
+              { key: "right", label: "→", name: "Right" },
+              { key: "tab", label: "Tab", name: "Tab" },
+              { key: "enter", label: "Enter", name: "Enter" },
+              { key: "esc", label: "Esc", name: "Escape" },
+            ]} key={(k) => k.key}>
+              {(k) => (
+                <Btn
+                  label={k().label}
+                  small
+                  tone="ghost"
+                  accessibilityLabel={`Send terminal key ${k().name}`}
+                  onPress={() => s.sendTerminalKey(k().key)}
+                />
+              )}
+            </Each>
+            <View style={{ width: 1, height: 16, backgroundColor: C.border }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
               <Lucide icon={AppIcons.Folder} size={11} color={C.faint} />
               <Text style={{ fontSize: 10.5, color: C.faint, numberOfLines: 1 }}>{projectName(a()?.cwd ?? "")}</Text>

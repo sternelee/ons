@@ -12,6 +12,9 @@ import {
   completeMention,
   composerMode,
   fileMatches,
+  isInteractiveSlashCommand,
+  slashCommandName,
+  slashCommandRequiresArg,
 } from "./composer";
 import {
   asStatus,
@@ -195,6 +198,7 @@ const DEMO_COMMANDS: ChatCommand[] = [
   { name: "cost", description: "Show this session's cost", args: "", source: "built-in", kind: "builtin" },
   { name: "status", description: "Show version, model and account", args: "", source: "built-in", kind: "builtin" },
   { name: "review", description: "Review a pull request", args: "[PR]", source: "built-in", kind: "builtin" },
+  { name: "add-dir", description: "Add a working directory", args: "<path>", source: "built-in", kind: "builtin" },
   { name: "deploy", description: "Deploy the current checkout to staging", args: "[environment]", source: "project", kind: "command" },
 ];
 
@@ -471,6 +475,7 @@ export interface OneStore {
   setDisplayStyle: (style: DisplayStyle) => void;
   ensureChatExtras: (agent: Agent) => void;
   sendChatControl: (command: string) => void;
+  sendTerminalKey: (key: string) => void;
   cycleChatMode: (label: string) => void;
 }
 
@@ -1566,6 +1571,10 @@ export function createStore(): OneStore {
         setComposerInput(`/${pick.name} `);
         return true;
       }
+      if (slashCommandRequiresArg(pick.args)) {
+        setComposerInput(`/${pick.name} `);
+        return true;
+      }
       return false;
     }
     if (mode.kind === "files") {
@@ -1764,6 +1773,18 @@ export function createStore(): OneStore {
     showToast(res.ok ? `Focused ${agent.name} in herdr` : `Focus failed: ${res.error ?? "unknown error"}`);
   };
 
+  const slashOpensTerminalMenu = (command: string): boolean => {
+    if (isInteractiveSlashCommand(command)) return true;
+    const name = slashCommandName(command);
+    if (name === "model" && command.trim().split(/\s+/).length === 1) {
+      return (chatControls()?.model?.options?.length ?? 0) === 0;
+    }
+    if (name === "effort" && command.trim().split(/\s+/).length === 1) {
+      return (chatControls()?.effort?.options?.length ?? 0) === 0;
+    }
+    return false;
+  };
+
   const sendDirectPrompt = (command: string, label: string) => {
     const cur = selected();
     if (!cur) return;
@@ -1778,6 +1799,7 @@ export function createStore(): OneStore {
         if (!msg.ok) showToast(`Could not send: ${msg.error ?? "unknown error"}`);
         else {
           showToast(`Sent ${label}`);
+          if (slashOpensTerminalMenu(command)) view.set("terminal");
           setTimeout(() => {
             if (selected() === agent.name) refreshDetail(agent.name, false);
           }, 600);
@@ -1791,6 +1813,7 @@ export function createStore(): OneStore {
       return;
     }
     showToast(`Sent ${label}`);
+    if (slashOpensTerminalMenu(command)) view.set("terminal");
     setTimeout(() => {
       if (selected() === agent.name) refreshDetail(agent.name, false);
     }, 600);
@@ -1798,6 +1821,30 @@ export function createStore(): OneStore {
 
   const sendChatControl = (command: string) => {
     sendDirectPrompt(command, command);
+  };
+
+  const sendTerminalKey = (key: string) => {
+    const cur = selected();
+    if (!cur) return;
+    const agent = agents().find((a) => a.name === cur);
+    if (!agent || agent.name.startsWith("demo-")) return;
+    if (remoteMode()) {
+      sendRelayCommand({ action: "send_keys", agent: agent.name, keys: [key] }, (msg) => {
+        if (!msg.ok) showToast(`Key failed: ${msg.error ?? "unknown error"}`);
+        else setTimeout(() => {
+          if (selected() === agent.name) refreshDetail(agent.name, false);
+        }, 220);
+      });
+      return;
+    }
+    const res = parseJson<{ ok: boolean; error?: string }>(One.sendKeys(agent.name, JSON.stringify([key])), { ok: false, error: "bad response" });
+    if (!res.ok) {
+      showToast(`Key failed: ${res.error ?? "unknown error"}`);
+      return;
+    }
+    setTimeout(() => {
+      if (selected() === agent.name) refreshDetail(agent.name, false);
+    }, 220);
   };
 
   const cycleChatMode = (label: string) => {
@@ -3399,6 +3446,7 @@ export function createStore(): OneStore {
     setDisplayStyle: setDisplayStyleMode,
     ensureChatExtras,
     sendChatControl,
+    sendTerminalKey,
     cycleChatMode,
     setComposerInput,
     setComposerIndex,

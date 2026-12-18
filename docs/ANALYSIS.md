@@ -691,3 +691,33 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
     打开参数菜单；选择后按 `/<command> <value>` 发送。
   - 新增 Rust 单测 `reads_model_picker_options_from_claude_settings` 与 UI 测试
     `slash /model opens the argument picker instead of sending a no-op`。
+
+
+## 21. 其他 Slash Commands 实现策略（2026-12-18）
+
+Claude / Codex / Pi 的 slash commands 不能全部用同一种方式发送，按交互形态分为四类：
+
+1. **直接执行 / 文本输出型**（`/status`、`/cost`、`/context`、`/doctor`、`/help`、`/todos`、
+   `/clear`、`/compact`、`/review`、`/init`、`/usage` 等）
+   - 通过 `One.sendPrompt`（本机 herdr `agent.prompt`）或远端 `prompt` 发送。
+   - Claude 会话文件里的 `system/local_command`（`<command-name>` / `<local-command-stdout>`）现在会
+     解析为 Chat 中的 user 命令消息与 assistant 输出消息，同时继续调用 `parse_local_meta` 更新
+     model/effort/mode 元数据；不再只更新元数据而让 Chat 看不到命令结果。
+2. **带参数型**
+   - `CLAUDE_BUILTINS` / 自定义 `.claude/commands/*.md` 的 frontmatter `argument-hint` 保留在命令目录。
+   - `slashCommandRequiresArg()`：`<...>` 为必填，按 Enter 时先补 `/command ` 等用户输入参数，不直接发送；
+     `[...]` 为可选，可直接发送。
+   - `/model` 与 `/effort` 使用后端 `claude_controls()` 生成的选项菜单（模型来自 `modelPicker.options`）。
+3. **TUI 菜单型**（`/config`、`/permissions`、`/hooks`、`/mcp`、`/plugin`、`/agents`、`/theme`、
+   `/statusline`、`/resume`、`/rewind`、`/login`、`/logout`、`/memory`、`/vim`）
+   - `isInteractiveSlashCommand()` 识别后，发送成功自动切换到 CLI 视图，展示终端菜单。
+   - AgentView 底部新增 `TUI KEYS` 工具条：`↑ ↓ ← → Tab Enter Esc`，通过 `One.sendKeys` / 远端
+     `send_keys` 发给终端，支持无外部终端直接操作菜单；`sendTerminalKey()` 发送后 220ms 刷新终端。
+   - 对 Codex/Pi 等没有本地 `model/effort` 选项的 Agent，裸 `/model`、`/effort` 也回退为 TUI 菜单型。
+4. **自定义命令 / Skill / Plugin 命令**
+   - `chat_commands` 继续扫描项目/个人/插件 commands、skills，并把 `argument-hint` 映射为 `args`；
+     自定义命令按上面的必填/可选参数规则处理，发送时保留 `namespace:command` 名称。
+
+后续新增 Agent 或新交互命令时的扩展点：`src/composer.ts` 的 `INTERACTIVE_SLASH_COMMANDS` 与
+`slashCommandRequiresArg()`、`ext/ons-native/src/session.rs` 的 `chat_commands` / `claude_controls_from()`，
+以及 `App.test.tsx` 中对应的分类/菜单测试。

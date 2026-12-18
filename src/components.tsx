@@ -71,6 +71,7 @@ export function KeyCap(props: { label: string; active?: boolean }) {
 
 export function Btn(props: {
   label: string;
+  accessibilityLabel?: string;
   icon?: string;
   onPress: () => void;
   primary?: boolean;
@@ -97,7 +98,7 @@ export function Btn(props: {
   return (
     <View
       role="button"
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
       disabled={props.disabled}
       onPress={props.onPress}
       hoverStyle={{ opacity: 0.92 }}
