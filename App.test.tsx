@@ -491,3 +491,23 @@ test("edge alert ordering: newly blocked agent is shown first in preview", () =>
   expect(prioritizeEdgeAgent(list, "claude-a").map((a) => a.name)).toEqual(["claude-a", "codex-b", "pi-c"]);
   expect(prioritizeEdgeAgent(list, null).map((a) => a.name)).toEqual(["claude-a", "codex-b", "pi-c"]);
 });
+
+
+test("slash /model opens the argument picker instead of sending a no-op", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  await app.press("Clear history & recaps");
+  await app.press("Enable sample inbox");
+  await app.press("Close");
+  await app.press("Agent demo-claude");
+
+  await app.type("id:composer-input", "/model");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("/model ");
+  expect(app.texts().join("\n")).toContain("Model argument · /model");
+  expect(app.texts().join("\n")).not.toContain("Demo agents are not attached to a terminal");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  expect(app.value("id:composer-input")).toBe("/model opus ");
+  await app.keyboard.press("escape");
+});

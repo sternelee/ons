@@ -575,21 +575,71 @@ pub(crate) fn strip_ansi(text: &str) -> String {
 
 // ---- Claude model catalog / controls -----------------------------------------
 
+fn catalog_from_model_picker(settings: &Value) -> Option<Value> {
+    let options = settings
+        .pointer("/modelPicker/options")
+        .and_then(Value::as_array)?;
+    let mut models = Map::new();
+    let mut order: Vec<String> = Vec::new();
+    for opt in options {
+        let Some(id) = opt.get("model").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        if models.contains_key(id) {
+            continue;
+        }
+        let name = opt
+            .get("label")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(id);
+        let description = opt.get("description").and_then(Value::as_str).unwrap_or("");
+        models.insert(
+            id.to_owned(),
+            json!({
+                "id": id,
+                "name": name,
+                "description": description,
+                "section": "main",
+                "effort_levels": Value::Null,
+            }),
+        );
+        order.push(id.to_owned());
+    }
+    if order.is_empty() {
+        return None;
+    }
+    Some(json!({
+        "models": Value::Object(models),
+        "order": order,
+        "aliases": {},
+        "picker": true,
+    }))
+}
+
 fn claude_catalog() -> Value {
-    let root = home_dir().join(".claude").join("cache").join("model-catalog");
+    let home = home_dir().join(".claude");
+    let picker = fs::read_to_string(home.join("settings.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|settings| catalog_from_model_picker(&settings));
+
+    let cache_root = home.join("cache").join("model-catalog");
     let mut best: Option<(f64, Value)> = None;
-    if let Ok(entries) = fs::read_dir(&root) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !name.ends_with("-cc.json") {
-                continue;
-            }
-            let Ok(text) = fs::read_to_string(&path) else { continue };
-            let Ok(data) = serde_json::from_str::<Value>(&text) else { continue };
-            let fetched = data.get("fetchedAt").and_then(Value::as_f64).unwrap_or(0.0);
-            if best.as_ref().map(|(f, _)| fetched > *f).unwrap_or(true) {
-                best = Some((fetched, data));
+    for dir in [cache_root] {
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if !name.ends_with("-cc.json") {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&path) else { continue };
+                let Ok(data) = serde_json::from_str::<Value>(&text) else { continue };
+                let fetched = data.get("fetchedAt").and_then(Value::as_f64).unwrap_or(0.0);
+                if best.as_ref().map(|(f, _)| fetched > *f).unwrap_or(true) {
+                    best = Some((fetched, data));
+                }
             }
         }
     }
@@ -628,10 +678,30 @@ fn claude_catalog() -> Value {
             }
         }
     }
+    let picker_mode = picker.is_some();
+    if let Some(picked) = picker {
+        if let Some(models) = picked.get("models").and_then(Value::as_object) {
+            for (id, entry) in models {
+                let mut entry = entry.clone();
+                if let Some(old) = model_map.get(id) {
+                    if let Some(levels) = old.get("effort_levels").filter(|v| !v.is_null()) {
+                        entry["effort_levels"] = levels.clone();
+                    }
+                }
+                model_map.insert(id.clone(), entry);
+            }
+        }
+        order = picked
+            .get("order")
+            .and_then(Value::as_array)
+            .map(|list| list.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default();
+    }
     json!({
         "models": Value::Object(model_map),
         "order": order,
         "aliases": Value::Object(aliases),
+        "picker": picker_mode,
     })
 }
 
@@ -640,9 +710,15 @@ fn model_id(m: &str, catalog: &Value) -> Option<String> {
     if trimmed.is_empty() || trimmed.starts_with('<') {
         return None;
     }
+    if catalog.pointer("/models").and_then(|v| v.get(trimmed)).is_some() {
+        return Some(trimmed.to_owned());
+    }
     let mut id = trimmed.to_owned();
     if id.to_ascii_lowercase().ends_with("[1m]") {
         id.truncate(id.len() - 4);
+    }
+    if catalog.pointer("/models").and_then(|v| v.get(&id)).is_some() {
+        return Some(id);
     }
     let lower = id.to_ascii_lowercase();
     if let Some(alias) = catalog.pointer("/aliases").and_then(|v| v.get(&lower)).and_then(Value::as_str) {
@@ -652,6 +728,10 @@ fn model_id(m: &str, catalog: &Value) -> Option<String> {
 }
 
 fn model_name(m: &str, catalog: &Value) -> Option<String> {
+    let trimmed = m.trim();
+    if let Some(name) = catalog.pointer("/models").and_then(|v| v.get(trimmed)).and_then(|v| v.get("name")).and_then(Value::as_str) {
+        return Some(name.to_owned());
+    }
     let id = model_id(m, catalog)?;
     if let Some(name) = catalog.pointer("/models").and_then(|v| v.get(&id)).and_then(|v| v.get("name")).and_then(Value::as_str) {
         return Some(name.to_owned());
@@ -700,18 +780,25 @@ fn effort_label(v: &str) -> String {
 
 fn claude_controls(model_id_hint: Option<&str>) -> Value {
     let cat = claude_catalog();
+    claude_controls_from(&cat, model_id_hint)
+}
+
+fn claude_controls_from(cat: &Value, model_id_hint: Option<&str>) -> Value {
+    let cat = cat;
     let alias_rev: HashMap<String, String> = cat
         .get("aliases")
         .and_then(Value::as_object)
         .map(|m| m.iter().filter_map(|(k, v)| Some((v.as_str()?.to_owned(), k.clone()))).collect())
         .unwrap_or_default();
     let mut models: Vec<Value> = Vec::new();
-    models.push(json!({
-        "value": "default",
-        "label": "Default (recommended)",
-        "description": "Best for everyday, complex tasks",
-        "more": false,
-    }));
+    if cat.get("picker").and_then(Value::as_bool) != Some(true) {
+        models.push(json!({
+            "value": "default",
+            "label": "Default (recommended)",
+            "description": "Best for everyday, complex tasks",
+            "more": false,
+        }));
+    }
     let order = cat.get("order").and_then(Value::as_array).cloned().unwrap_or_default();
     if order.is_empty() {
         models.push(json!({"value":"opus","label":"Opus","description":"Best for everyday, complex tasks","more":false}));
@@ -3148,5 +3235,24 @@ mod tests {
         let found = omp_pick_latest(&base, "", "/Users/demo/project");
         assert_eq!(found, Some(session));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn reads_model_picker_options_from_claude_settings() {
+        let settings = json!({
+            "modelPicker": {
+                "options": [
+                    {"model": "group/auto[1m]", "label": "auto · routing group", "description": "via magpie"},
+                    {"model": "zhipu/glm-5.4[1m]", "label": "GLM-5.4", "description": "via magpie"}
+                ]
+            }
+        });
+        let cat = catalog_from_model_picker(&settings).expect("picker");
+        assert_eq!(cat["order"].as_array().unwrap().len(), 2);
+        assert_eq!(cat["models"]["group/auto[1m]"]["name"], "auto · routing group");
+        let controls = claude_controls_from(&cat, None);
+        let models = controls["model"]["options"].as_array().unwrap();
+        assert_eq!(models.len(), 2);
+        assert!(models.iter().any(|m| m["value"] == "group/auto[1m]" && m["label"] == "auto · routing group"));
     }
 }

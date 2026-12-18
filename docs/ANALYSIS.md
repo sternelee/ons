@@ -671,3 +671,23 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 4. 大附件分片/临时加密存储与桌面端 24h 清理
 5. Router 远端 context / receipt / 新建参数；Bots 命名、头像与启动参数持久化
 6. 移动端/Web 语音输入与 Notch 模式
+
+
+## 20. Slash command / `/model` 修复（2026-12-18）
+
+- 现象：在 Ons 输入 `/model` 回车后 Claude 终端只输出 `Kept model as auto · routing group`，
+  无法切换模型；Alma 中 herdr 的 slash commands 正常。
+- 原因：
+  1. `acceptComposer` 在输入框正好是 `/model` 时立即发送，没有进入参数菜单，Claude 收到空参数命令；
+  2. `claude_catalog()` 只读取旧的 `~/.claude/cache/model-catalog/*-cc.json`，而当前 Claude Code
+     2.1.348 把模型选择列表放在 `~/.claude/settings.json` 的 `modelPicker.options`，导致选项错配为
+     Opus/Sonnet/Haiku，无法发送当前网关模型 ID（如 `group/auto[1m]`）。
+- 修复：
+  - `session.rs` 新增 `catalog_from_model_picker()`，优先读取 `settings.json` 的 `modelPicker.options`，
+    生成 `models/order`，并带回 `picker: true`；无 picker 时继续回退旧缓存与默认别名。
+  - `claude_controls()` 对 picker 模式不再插入无法识别的合成 `default` 选项，`value` 保留完整模型 ID；
+    模型显示名解析同时兼容 `[1m]` 后缀。
+  - `src/store.ts` 的 `acceptComposer()` 遇到 `/model` 或 `/effort` 精确匹配且存在选项时，补一个空格并
+    打开参数菜单；选择后按 `/<command> <value>` 发送。
+  - 新增 Rust 单测 `reads_model_picker_options_from_claude_settings` 与 UI 测试
+    `slash /model opens the argument picker instead of sending a no-op`。

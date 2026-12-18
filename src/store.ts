@@ -1561,6 +1561,11 @@ export function createStore(): OneStore {
         setComposerInput(completeCommand(pick.name));
         return true;
       }
+      const argOptions = (chatControls() as any)?.[pick.name]?.options;
+      if ((pick.name === "model" || pick.name === "effort") && Array.isArray(argOptions) && argOptions.length > 0) {
+        setComposerInput(`/${pick.name} `);
+        return true;
+      }
       return false;
     }
     if (mode.kind === "files") {
