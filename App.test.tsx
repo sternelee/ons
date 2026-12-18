@@ -1,6 +1,7 @@
 // Headless UI tests for One's inbox, undo buffer and diagnostics.
 import { expect, open, test } from "nsh/test";
 import { parseAnsi } from "./src/ansi";
+import { C, displayStyle, setDisplayStyle } from "./src/theme";
 import {
   codingAgentKindLabel,
   edgePanelFitsAbove,
@@ -379,4 +380,42 @@ test("ANSI parser: colors, bold, resets and trailing-space trimming", () => {
   expect(spans[0].color).toBe("#ff0080");
   expect(spans.map((s) => s.text).join("")).toBe("Hello plain\nnext");
   expect(spans.some((s) => s.color === "#00afff")).toBe(true);
+});
+
+
+test("display styles: default, frosted and glass expose distinct theme tokens", () => {
+  setDisplayStyle("default");
+  const solidBg = C.bg;
+  const solidPanel = C.panel;
+  expect(C.blur).toBe(undefined);
+  expect(C.glassEffect).toBe("none");
+
+  setDisplayStyle("frosted");
+  expect(displayStyle()).toBe("frosted");
+  expect(C.bg).not.toBe(solidBg);
+  expect(C.panel).not.toBe(solidPanel);
+  expect(C.blur).toContain("blur(");
+  expect(C.windowBg).toContain("linear-gradient");
+  expect(C.glassEffect).toBe("none");
+
+  setDisplayStyle("glass");
+  expect(C.glassEffect).toBe("regular");
+  expect(C.glassCard).toBe("clear");
+  expect(C.glassTint).toBeTruthy();
+  expect((C.cardShadow ?? []).length).toBeGreaterThan(1);
+  expect(C.ambient1).toContain("radial-gradient");
+
+  setDisplayStyle("default");
+});
+
+test("display styles: Settings switches Default, Frosted and Glass", async () => {
+  const app = await openDesktop();
+  await app.press("Settings");
+  expect(app.texts().join("\n")).toContain("DISPLAY STYLE");
+  expect(app.texts().join("\n")).toContain("Solid graphite surfaces");
+  await app.press("Display style Frosted");
+  await app.press("Display style Glass");
+  await app.press("Display style Default");
+  expect(app.texts().join("\n")).toContain("Default");
+  await app.press("Close");
 });

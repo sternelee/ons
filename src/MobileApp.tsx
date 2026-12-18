@@ -12,6 +12,7 @@ import { MemoryView } from "./MemoryView";
 import { Overlays } from "./Overlays";
 import { bindShortcuts } from "./shortcuts";
 import type { OneStore } from "./store";
+import { displayStyle } from "./theme";
 
 function Tab(props: { label: string; active?: boolean; count?: number; onPress: () => void }) {
   return (
@@ -53,13 +54,19 @@ export function MobileApp(props: { store: OneStore }) {
       style={{
         flex: 1,
         backgroundColor: C.bg,
+        backgroundImage: C.windowBg,
         position: "relative",
+        overflow: "hidden",
         paddingTop: "env(safe-area-inset-top)",
         paddingLeft: "env(safe-area-inset-left)",
         paddingRight: "env(safe-area-inset-right)",
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
     >
+      <If when={displayStyle() !== "default"}>
+        <View style={{ position: "absolute", pointerEvents: "none", top: -150, right: -120, width: 420, height: 420, borderRadius: 210, backgroundImage: C.ambient1 }} />
+        <View style={{ position: "absolute", pointerEvents: "none", bottom: -180, left: -140, width: 460, height: 460, borderRadius: 230, backgroundImage: C.ambient2 }} />
+      </If>
       <View
         style={{
           height: 50,
@@ -67,7 +74,8 @@ export function MobileApp(props: { store: OneStore }) {
           alignItems: "center",
           gap: 8,
           paddingHorizontal: 12,
-          backgroundColor: C.panel,
+          backgroundColor: C.titlebarBg,
+          backdropFilter: C.blur,
           borderBottomWidth: 1,
           borderBottomColor: C.border,
         }}

@@ -138,6 +138,9 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   - Settings → `REMOTE & E2EE · M4`：配对 demo 设备、E2EE 往返回路、签名命令验证、移除并轮换
   - 分段文件传输：≤ 5 MB 内联 E2EE；> 5 MB 一次性密钥 + 24 小时临时密文，拉取即销毁
   - iOS/移动端：`App.tsx` 在 `platform.desktop` 为 false 时渲染 `MobileApp`（同一异 store/Inbox/Agent/Router/Settings），桌面端额外保留悬浮 Edge HUD 窗口
+- **主题 / 显示风格**：设置页 `Appearance` 支持 **Default（默认石墨实色）/ Frosted（磨砂半透明 + backdrop 模糊）/
+  Glass（系统 Liquid Glass + 更强模糊与高光描边）** 三种风格；选择持久化到 `settings.displayStyle`，
+  窗口背景、环境光晕、标题栏、侧栏、卡片、浮层、输入框、终端、Timeline、Edge HUD 同步切换。
 - **Pi 会话实时 Chat**：`ons-native` 新增 Pi JSONL 解析器，定位 `~/.pi/agent/sessions/--<cwd>--/*.jsonl`，
   支持 `thinking` / `toolCall` / `toolResult` 富块、`edit` diff 文件卡、token/context 元数据与增量缓存
   （`hit/append/miss`）；Chat 视图每 1.4s 读取增量更新，Pi 会话无需等待即可实时出现。

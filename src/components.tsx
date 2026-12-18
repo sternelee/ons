@@ -3,27 +3,8 @@ import { Text, View } from "nsh";
 import { AppIcons, Lucide } from "./icons";
 import { STATUS_COLORS, type AgentStatus } from "./model";
 
-export const C = {
-  bg: "#1C1C1E",
-  panel: "#252527",
-  card: "#2B2B2E",
-  cardHover: "#343438",
-  border: "#3A3A3D",
-  borderStrong: "#505055",
-  text: "#F2F2F4",
-  soft: "#C7C7CC",
-  muted: "#9A9AA1",
-  faint: "#6F6F76",
-  accent: "#6EA8FF",
-  accentSoft: "#303035",
-  amber: "#E0A33E",
-  amberSoft: "#3A3224",
-  green: "#3BB273",
-  greenSoft: "#22382D",
-  red: "#DB5C5C",
-  redSoft: "#3D2727",
-  mono: "ui-monospace, SFMono-Regular, Menlo, monospace",
-};
+export { C } from "./theme";
+import { C } from "./theme";
 
 export function Dot(props: { status: AgentStatus; size?: number }) {
   const size = () => props.size ?? 8;
@@ -180,6 +161,10 @@ export function Card(props: { children?: JSX.Element; style?: object; onPress?: 
       hoverStyle={props.onPress ? { backgroundColor: C.cardHover } : undefined}
       style={{
         backgroundColor: C.card,
+        backdropFilter: C.blur,
+        glassEffect: C.glassCard,
+        glassTintColor: C.glassTint,
+        boxShadow: C.cardShadow,
         borderRadius: 12,
         borderWidth: 1,
         borderColor: props.active ? C.accent : C.border,
@@ -243,7 +228,7 @@ export function SuggestionRow(props: {
       accessibilityLabel={props.label}
       disabled={props.disabled}
       onPress={props.onPress}
-      hoverStyle={{ backgroundColor: "#3A3A3F", borderColor: "#55555B" }}
+      hoverStyle={{ backgroundColor: C.hoverBg, borderColor: C.borderStrong }}
       activeStyle={{ opacity: 0.75 }}
       style={{
         flexDirection: "row",
@@ -253,7 +238,7 @@ export function SuggestionRow(props: {
         paddingHorizontal: 11,
         paddingVertical: 8,
         borderRadius: 11,
-        backgroundColor: "#323236",
+        backgroundColor: C.subtleBg,
         borderWidth: 1,
         borderColor: "#404045",
         opacity: props.disabled ? 0.45 : 1,
@@ -266,7 +251,7 @@ export function SuggestionRow(props: {
           borderRadius: 6,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#46464C",
+          backgroundColor: C.subtleBg,
           flexShrink: 0,
         }}
       >

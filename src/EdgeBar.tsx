@@ -254,7 +254,10 @@ export function EdgeBar(props: { store: OneStore }) {
             alignItems: "center",
             gap: 5,
             borderRadius: 18,
-            backgroundColor: "#0D1016F5",
+            backgroundColor: C.edgePill,
+            backdropFilter: C.blur,
+            glassEffect: C.glassCard,
+            glassTintColor: C.glassTint,
             borderWidth: 1,
             borderColor: counts().blocked > 0 ? "#6B4D1B" : C.borderStrong,
           }}
@@ -325,9 +328,9 @@ export function EdgeBar(props: { store: OneStore }) {
               close();
               focusMain();
             }}
-            hoverStyle={{ backgroundColor: "#2A3850" }}
+            hoverStyle={{ backgroundColor: C.hoverBg }}
             activeStyle={{ opacity: 0.75 }}
-            style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 7, backgroundColor: "#3A3A3E", flexShrink: 0 }}
+            style={{ paddingHorizontal: 6, paddingVertical: 3, borderRadius: 7, backgroundColor: C.subtleBg, flexShrink: 0 }}
           >
             <Text style={{ fontSize: 10, color: C.soft, fontWeight: "600" }}>Inbox</Text>
           </View>
@@ -344,7 +347,10 @@ export function EdgeBar(props: { store: OneStore }) {
             borderRadius: 14,
             borderTopLeftRadius: 14,
             borderTopRightRadius: 14,
-            backgroundColor: "#111419FA",
+            backgroundColor: C.edgePanel,
+            backdropFilter: C.blur,
+            glassEffect: C.glassEffect,
+            glassTintColor: C.glassTint,
             borderWidth: 1,
             borderColor: C.borderStrong,
             overflow: "hidden",
@@ -377,7 +383,7 @@ export function EdgeBar(props: { store: OneStore }) {
               role="button"
               accessibilityLabel="Close edge panel"
               onPress={close}
-              hoverStyle={{ backgroundColor: "#30333B" }}
+              hoverStyle={{ backgroundColor: C.hoverBg }}
               style={{ width: 22, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
             >
               <Lucide icon={AppIcons.X} size={14} color={C.muted} />
@@ -404,20 +410,21 @@ export function EdgeBar(props: { store: OneStore }) {
                       role="button"
                       accessibilityLabel={`Open ${a().name} session`}
                       onPress={() => enterAgent(a())}
-                      hoverStyle={{ backgroundColor: "#2E323A", borderColor: "#555A66" }}
+                      hoverStyle={{ backgroundColor: C.hoverBg, borderColor: C.borderStrong }}
                       activeStyle={{ opacity: 0.8 }}
                       style={{
                         paddingHorizontal: 10,
                         paddingVertical: 8,
                         borderRadius: 10,
-                        backgroundColor: "#20242B",
+                        backgroundColor: C.card,
+                        backdropFilter: C.blur,
                         borderWidth: 1,
-                        borderColor: "#343840",
+                        borderColor: C.border,
                         gap: 4,
                       }}
                     >
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: "#2F343D", flexShrink: 0 }}>
+                        <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: C.subtleBg, flexShrink: 0 }}>
                           <Text style={{ fontSize: 9.5, fontWeight: "700", color: C.soft }}>{codingAgentKindLabel(a().kind)}</Text>
                         </View>
                         <Text style={{ fontSize: 12.5, fontWeight: "700", color: C.text, flex: 1, minWidth: 0, numberOfLines: 1 }}>

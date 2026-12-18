@@ -151,7 +151,7 @@ export function AgentsView(props: { store: OneStore }) {
             height: 36,
             paddingHorizontal: 12,
             borderRadius: 9,
-            backgroundColor: "#202023",
+            backgroundColor: C.inputBg,
             borderWidth: 1,
             borderColor: C.border,
             fontSize: 12.5,
@@ -227,7 +227,7 @@ export function AgentsView(props: { store: OneStore }) {
           {(group) => (
             <View style={{ gap: 7 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={{ width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center", backgroundColor: "#202838", borderWidth: 1, borderColor: C.border }}>
+                <View style={{ width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center", backgroundColor: C.subtleBg, borderWidth: 1, borderColor: C.border }}>
                   <Lucide icon={AppIcons.ChevronRight} size={13} color={C.soft} />
                 </View>
                 <Text style={{ fontSize: 12.5, fontWeight: "700", color: C.text }}>{group().project}</Text>

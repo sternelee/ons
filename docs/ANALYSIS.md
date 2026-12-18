@@ -457,6 +457,15 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 
 ## 17. Herdr 双数据源与 CLI agent 名称修复
 
+- 显示风格（本轮）：
+  - `src/theme.ts`：`DisplayStyle = "default" | "frosted" | "glass"`，响应式 `C` token getters
+    （高度/背景/面板/卡片/边框/输入框/终端/气泡/浮层/Edge/阴影/模糊/glassEffect/ambient 光晕）。
+  - `settings.displayStyle` 持久化（兼容旧 state，默认 `default`），`store.setDisplayStyle()` 即时切换并持久化。
+  - Settings → Appearance 新增三个风格选择卡（Default / Frosted / Glass，带图标与说明），选中高亮；
+    `App.test.tsx` 覆盖 token 差异与 UI 切换。
+  - 视觉：`OneApp` / `MobileApp` 使用主题渐变背景与环境光晕；标题栏、Sidebar、Card、Overlays、
+    Settings/Router 浮层、Edge HUD、Chat composer、Timeline 等应用 `backdropFilter` / `glassEffect` /
+    `glassTintColor` / 主题阴影；原本硬编码的输入框、代码块、卡片、scrim 等统一改为主题 token。
 - Pi Chat / ANSI 终端 / 品牌与图标（本轮）：
   - `ext/ons-native/src/session.rs` 新增 `PiState` + `pi_root()` / `pi_pick_latest()`，按 cwd slug
     定位 `~/.pi/agent/sessions/--<cwd>--/*.jsonl`；解析 `session` / `model_change` /

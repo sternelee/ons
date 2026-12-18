@@ -1,6 +1,7 @@
 // One's client state: live herdr snapshot polling, inbox queue, 1.5s undo
 // buffer, bots, local-session chat, terminal reads and recaps.
 import { signal, type Signal } from "nsh";
+import { asDisplayStyle, setDisplayStyle, type DisplayStyle } from "./theme";
 import { One } from "ons-native";
 import {
   argMatches,
@@ -257,6 +258,7 @@ function defaultState(): PersistedState {
       publishName: "",
       edgeX: undefined,
       edgeY: undefined,
+      displayStyle: "default",
     },
   };
 }
@@ -283,6 +285,7 @@ function normalizeState(raw: unknown): PersistedState {
       publishName: value.settings?.publishName ?? "",
       edgeX: typeof value.settings?.edgeX === "number" ? value.settings.edgeX : undefined,
       edgeY: typeof value.settings?.edgeY === "number" ? value.settings.edgeY : undefined,
+      displayStyle: asDisplayStyle(value.settings?.displayStyle),
     },
   };
 }
@@ -436,6 +439,7 @@ export interface OneStore {
   stopPublish: () => void;
   togglePublish: () => void;
   setEdgePosition: (x: number, y: number) => void;
+  setDisplayStyle: (style: DisplayStyle) => void;
   ensureChatExtras: (agent: Agent) => void;
   sendChatControl: (command: string) => void;
   cycleChatMode: (label: string) => void;
@@ -2710,6 +2714,15 @@ export function createStore(): OneStore {
     else startPublish();
   };
 
+  const setDisplayStyleMode = (style: DisplayStyle) => {
+    const next = asDisplayStyle(style);
+    setDisplayStyle(next);
+    const prev = state();
+    if (prev.settings.displayStyle === next) return;
+    state.set({ ...prev, settings: { ...prev.settings, displayStyle: next } });
+    persist();
+  };
+
   const setEdgePosition = (x: number, y: number) => {
     const prev = state();
     const rx = Math.round(x);
@@ -2723,7 +2736,9 @@ export function createStore(): OneStore {
     if (started) return;
     started = true;
     const loaded = parseJson<unknown>(One.loadState(), defaultState());
-    state.set(normalizeState(loaded));
+    const normalized = normalizeState(loaded);
+    state.set(normalized);
+    setDisplayStyle(normalized.settings.displayStyle ?? "default");
     reloadLlmConfig();
     info.set(
       parseJson<AppInfo>(One.info(), {
@@ -2921,6 +2936,7 @@ export function createStore(): OneStore {
     stopPublish,
     togglePublish,
     setEdgePosition,
+    setDisplayStyle: setDisplayStyleMode,
     ensureChatExtras,
     sendChatControl,
     cycleChatMode,

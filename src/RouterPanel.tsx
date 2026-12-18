@@ -48,7 +48,7 @@ export function RouterPanel(props: { store: OneStore }) {
         right: 0,
         top: 0,
         bottom: 0,
-        backgroundColor: "#05070ACC",
+        backgroundColor: C.scrim,
         alignItems: "center",
         justifyContent: "center",
         padding: 28,
@@ -61,11 +61,14 @@ export function RouterPanel(props: { store: OneStore }) {
           maxWidth: "100%",
           maxHeight: "92%",
           backgroundColor: C.panel,
+          backdropFilter: C.blur,
+          glassEffect: C.glassEffect,
+          glassTintColor: C.glassTint,
           borderRadius: 16,
           borderWidth: 1,
           borderColor: C.borderStrong,
           overflow: "hidden",
-          boxShadow: [{ x: 0, y: 20, blur: 44, color: "#00000066" }],
+          boxShadow: C.modalShadow ?? [{ x: 0, y: 20, blur: 44, color: "#00000066" }],
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.border }}>
@@ -117,7 +120,7 @@ export function RouterPanel(props: { store: OneStore }) {
             </View>
 
             <If when={s.pointPath() !== null}>
-              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, backgroundColor: "#232326", borderWidth: 1, borderColor: C.border }}>
+              <View style={{ flexDirection: "row", gap: 10, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, backgroundColor: C.subtleBg, borderWidth: 1, borderColor: C.border }}>
                 <Image
                   src={`file://${s.pointPath()}`}
                   style={{ width: 180, height: 104, borderRadius: 8, backgroundColor: "#080A0E" }}
@@ -157,7 +160,7 @@ export function RouterPanel(props: { store: OneStore }) {
                 height: 92,
                 padding: 11,
                 borderRadius: 10,
-                backgroundColor: "#202023",
+                backgroundColor: C.inputBg,
                 borderWidth: 1,
                 borderColor: C.border,
                 fontSize: 13.5,
@@ -225,7 +228,7 @@ export function RouterPanel(props: { store: OneStore }) {
               <If when={(decision()?.prompt ?? "").length > 0}>
                 <View style={{ gap: 3 }}>
                   <Label>PROMPT TO SEND</Label>
-                  <View selectable style={{ backgroundColor: "#1D1D1F", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
+                  <View selectable style={{ backgroundColor: C.codeBg, borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
                     <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#ECECEF", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                       {decision()?.prompt}
                     </Text>
@@ -252,7 +255,7 @@ export function RouterPanel(props: { store: OneStore }) {
             </View>
           </If>
 
-          <View style={{ backgroundColor: "#232326", borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 5 }}>
+          <View style={{ backgroundColor: C.subtleBg, borderRadius: 10, borderWidth: 1, borderColor: C.border, padding: 12, gap: 5 }}>
             <Label>ROUTING CONTEXT</Label>
             <Text style={{ fontSize: 11.5, lineHeight: 18, color: C.muted }}>
               Each agent is sent with name, kind, status, cwd and a redacted terminal tail (max 7 lines).

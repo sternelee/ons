@@ -1,4 +1,5 @@
 // Shared model types and pure helpers for One's inbox, recap and status UI.
+import type { DisplayStyle } from "./theme";
 
 export type AgentStatus = "working" | "blocked" | "done" | "idle" | "unknown";
 
@@ -87,6 +88,7 @@ export interface PersistedState {
     publishName?: string;
     edgeX?: number;
     edgeY?: number;
+    displayStyle?: DisplayStyle;
   };
 }
 

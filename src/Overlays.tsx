@@ -20,10 +20,13 @@ export function Overlays(props: { store: OneStore }) {
               paddingHorizontal: 14,
               paddingVertical: 9,
               borderRadius: 11,
-              backgroundColor: "#1B1A12F2",
+              backgroundColor: C.edgePill,
+              backdropFilter: C.blur,
+              glassEffect: C.glassCard,
+              glassTintColor: C.glassTint,
               borderWidth: 1,
               borderColor: "#5A4218",
-              boxShadow: [{ x: 0, y: 6, blur: 18, color: "#00000055" }],
+              boxShadow: C.cardShadow ?? [{ x: 0, y: 6, blur: 18, color: "#00000055" }],
               flexWrap: "wrap",
               justifyContent: "center",
             }}
@@ -44,7 +47,8 @@ export function Overlays(props: { store: OneStore }) {
               paddingHorizontal: 13,
               paddingVertical: 8,
               borderRadius: 10,
-              backgroundColor: "#151A22F2",
+              backgroundColor: C.edgePill,
+              backdropFilter: C.blur,
               borderWidth: 1,
               borderColor: C.borderStrong,
             }}
@@ -62,7 +66,7 @@ export function Overlays(props: { store: OneStore }) {
             right: 0,
             top: 0,
             bottom: 0,
-            backgroundColor: "#05070ACC",
+            backgroundColor: C.scrim,
             alignItems: "center",
             justifyContent: "center",
             padding: 20,
@@ -91,7 +95,7 @@ export function Overlays(props: { store: OneStore }) {
               A message starting with <Text style={{ fontFamily: C.mono, color: "#FFD48A" }}>!</Text> is typed directly
               into the target terminal and executed as a shell command. Confirm the exact text:
             </Text>
-            <View style={{ backgroundColor: "#1D1D1F", borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
+            <View style={{ backgroundColor: C.codeBg, borderRadius: 8, borderWidth: 1, borderColor: C.border, padding: 10 }}>
               <Text style={{ fontSize: 12.5, lineHeight: 18, color: "#FFE1AD", fontFamily: C.mono }}>
                 {s.shellConfirm()?.text ?? ""}
               </Text>

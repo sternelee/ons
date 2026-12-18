@@ -49,7 +49,7 @@ export function MemoryView(props: { store: OneStore }) {
             minHeight: 320,
             padding: 14,
             borderRadius: 11,
-            backgroundColor: "#202023",
+            backgroundColor: C.inputBg,
             borderWidth: 1,
             borderColor: C.border,
             fontSize: 12.5,

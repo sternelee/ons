@@ -39,7 +39,7 @@ function RelayClientCard(props: { store: OneStore }) {
           onChange={(e) => s.relayUrl.set(e.value)}
           placeholder="wss://relay.example.com or ws://127.0.0.1:8787"
           focusStyle={{ borderColor: "#6E6E76" }}
-          style={{ flex: 1, minWidth: 190, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: "#202023", borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
+          style={{ flex: 1, minWidth: 190, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
         />
         <Input
           testID="relay-token"
@@ -48,7 +48,7 @@ function RelayClientCard(props: { store: OneStore }) {
           masked
           placeholder="Access key (optional)"
           focusStyle={{ borderColor: "#6E6E76" }}
-          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: "#202023", borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
+          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
         />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -114,7 +114,7 @@ function PublisherCard(props: { store: OneStore }) {
           onChange={(e) => s.publishHostId.set(e.value)}
           placeholder="host id, e.g. my-mac"
           focusStyle={{ borderColor: "#6E6E76" }}
-          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: "#202023", borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
+          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
         />
         <Input
           testID="publish-name"
@@ -122,7 +122,7 @@ function PublisherCard(props: { store: OneStore }) {
           onChange={(e) => s.publishName.set(e.value)}
           placeholder="display name, e.g. My Mac"
           focusStyle={{ borderColor: "#6E6E76" }}
-          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: "#202023", borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
+          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
         />
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -162,7 +162,7 @@ export function MachinesView(props: { store: OneStore }) {
         showMemory
       />
       <Scroll style={{ flex: 1 }} contentStyle={{ padding: 20, gap: 14, paddingBottom: 96 }}>
-        <Card style={{ backgroundColor: "#2A2A2D", borderColor: "#3D3D42", gap: 8 }}>
+        <Card style={{ backgroundColor: C.card, borderColor: "#3D3D42", gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: connected() ? C.green : C.amber }} />
             <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, flex: 1 }}>

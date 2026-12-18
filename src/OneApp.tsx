@@ -12,6 +12,7 @@ import { Overlays } from "./Overlays";
 import { Sidebar } from "./Sidebar";
 import { createStore } from "./store";
 import { threadTitle } from "./model";
+import { displayStyle } from "./theme";
 
 export const store = createStore();
 
@@ -38,7 +39,12 @@ export function OneApp() {
   bindShortcuts(s);
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg, position: "relative" }}>
+    <View style={{ flex: 1, backgroundColor: C.bg, backgroundImage: C.windowBg, position: "relative", overflow: "hidden" }}>
+      <If when={displayStyle() !== "default"}>
+        <View style={{ position: "absolute", pointerEvents: "none", top: -170, right: -110, width: 520, height: 520, borderRadius: 260, backgroundImage: C.ambient1 }} />
+        <View style={{ position: "absolute", pointerEvents: "none", bottom: -210, left: -150, width: 560, height: 560, borderRadius: 280, backgroundImage: C.ambient2 }} />
+        <View style={{ position: "absolute", pointerEvents: "none", top: 140, left: "38%", width: 360, height: 360, borderRadius: 180, opacity: 0.45, backgroundImage: C.ambient1 }} />
+      </If>
       <TitleBar>
         <View
           style={{
@@ -49,7 +55,8 @@ export function OneApp() {
             paddingHorizontal: 12,
             borderBottomWidth: 1,
             borderBottomColor: C.border,
-            backgroundColor: C.bg,
+            backgroundColor: C.titlebarBg,
+            backdropFilter: C.blur,
           }}
         >
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: env()?.connected ? C.green : C.red }} />

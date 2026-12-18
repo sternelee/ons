@@ -97,7 +97,7 @@ function AgentBody(props: { store: OneStore }) {
             color={STATUS_COLORS[a()?.status ?? "unknown"]}
             bg="#2F2F33"
           />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#232326", borderRadius: 8, padding: 2, borderWidth: 1, borderColor: C.border }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: C.subtleBg, borderRadius: 8, padding: 2, borderWidth: 1, borderColor: C.border }}>
             <View
               role="button"
               accessibilityLabel="Terminal view"
@@ -145,13 +145,13 @@ function AgentBody(props: { store: OneStore }) {
       <View style={{ flex: 1, minHeight: 0, flexDirection: compact() ? "column" : "row" }}>
       <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <If when={s.view() === "terminal"} else={<ChatPane store={s} />}>
-        <Scroll style={{ flex: 1, backgroundColor: "#19191B" }} contentStyle={{ padding: 0 }}>
+        <Scroll style={{ flex: 1, backgroundColor: C.terminalBg }} contentStyle={{ padding: 0 }}>
           <TerminalText text={s.terminalAnsi() || s.terminal() || "No CLI output yet. herdr pane.read returns the recent-unwrapped tail."} />
         </Scroll>
       </If>
 
       <If when={isBlocked()}>
-        <View style={{ paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#29251E", gap: 7 }}>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.amberSoft, gap: 7 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.amber }} />
             <Label style={{ color: C.amber }}>BLOCKED — QUICK REPLY</Label>
@@ -219,7 +219,10 @@ function AgentBody(props: { store: OneStore }) {
             paddingRight: 8,
             paddingVertical: 6,
             borderRadius: 18,
-            backgroundColor: "#2A2A2D",
+            backgroundColor: C.card,
+            backdropFilter: C.blur,
+            glassEffect: C.glassCard,
+            glassTintColor: C.glassTint,
             borderWidth: 1,
             borderColor: C.border,
           }}
@@ -229,7 +232,7 @@ function AgentBody(props: { store: OneStore }) {
             accessibilityLabel="Open Router"
             tooltip="New chat / Router · Point at it"
             onPress={s.openRouter}
-            hoverStyle={{ backgroundColor: "#3A3A3F" }}
+            hoverStyle={{ backgroundColor: C.hoverBg }}
             activeStyle={{ opacity: 0.7 }}
             style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           >
@@ -266,7 +269,7 @@ function AgentBody(props: { store: OneStore }) {
             accessibilityLabel="Talk to Ons"
             tooltip="Voice · Point at it · Router (⌘D)"
             onPress={s.openRouter}
-            hoverStyle={{ backgroundColor: "#3A3A3F" }}
+            hoverStyle={{ backgroundColor: C.hoverBg }}
             activeStyle={{ opacity: 0.7 }}
             style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
           >

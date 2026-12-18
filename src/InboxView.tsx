@@ -126,7 +126,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
                 paddingHorizontal: 11,
                 paddingVertical: 9,
                 borderRadius: 9,
-                backgroundColor: "#2A251C",
+                backgroundColor: C.amberSoft,
                 borderWidth: 1,
                 borderColor: "#5A4218",
               }}
@@ -176,7 +176,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                     <Each of={recapBody()?.metrics ?? []} key="index">
                       {(m) => (
-                        <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: "#1B2A22", borderWidth: 1, borderColor: "#244434" }}>
+                        <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.greenSoft, borderWidth: 1, borderColor: "#244434" }}>
                           <Text style={{ fontSize: 11, fontWeight: "700", color: "#8CE5B0", fontFamily: C.mono }}>{m()}</Text>
                         </View>
                       )}
@@ -186,7 +186,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
 
                 <If when={recapBody()?.completionProbability != null}>
                   <View style={{ gap: 4 }}>
-                    <View style={{ height: 4, borderRadius: 2, backgroundColor: "#343438", overflow: "hidden" }}>
+                    <View style={{ height: 4, borderRadius: 2, backgroundColor: C.border, overflow: "hidden" }}>
                       <View
                         style={{
                           height: 4,
@@ -235,7 +235,7 @@ function InboxCard(props: { store: OneStore; index: number }) {
             </If>
 
             <If when={recapBody() === null}>
-              <View selectable style={{ backgroundColor: "#1D1D1F", borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#343438" }}>
+              <View selectable style={{ backgroundColor: C.codeBg, borderRadius: 8, padding: 10, borderWidth: 1, borderColor: "#343438" }}>
                 <Text style={{ fontSize: 11, lineHeight: 16, color: "#B9C2D3", fontFamily: C.mono, userSelect: "text", cursor: "text" }}>
                   {preview() || "Agent finished. Open it to read the conversation."}
                 </Text>

@@ -130,7 +130,7 @@ export function TimelinePanel(props: { store: OneStore; compact?: boolean }) {
           role="button"
           accessibilityLabel={`Prompt #${num()}`}
           onPress={() => open.set(isOpen() ? null : i)}
-          hoverStyle={{ backgroundColor: "#333338" }}
+          hoverStyle={{ backgroundColor: C.hoverBg }}
           style={{
             flex: 1,
             minWidth: 0,
@@ -211,7 +211,7 @@ export function TimelinePanel(props: { store: OneStore; compact?: boolean }) {
 
   const widthStyle = () => (props.compact ? { width: "100%" as const, maxHeight: 340, borderTopWidth: 1, borderTopColor: C.border } : { width: 332, borderLeftWidth: 1, borderLeftColor: C.border });
   return (
-    <View style={{ flexShrink: 0, minHeight: 0, backgroundColor: "#1D1D20", ...widthStyle() }}>
+    <View style={{ flexShrink: 0, minHeight: 0, backgroundColor: C.codeBg, backdropFilter: C.blur, glassEffect: C.glassCard, glassTintColor: C.glassTint, ...widthStyle() }}>
       <View style={{ height: 42, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: C.border }}>
         <Text style={{ fontSize: 13, fontWeight: "700", color: C.text }}>Timeline</Text>
         <If when={rows().length > 0}>
@@ -226,7 +226,7 @@ export function TimelinePanel(props: { store: OneStore; compact?: boolean }) {
           role="button"
           accessibilityLabel="Close timeline"
           onPress={s.closeTimeline}
-          hoverStyle={{ backgroundColor: "#35353A" }}
+          hoverStyle={{ backgroundColor: C.hoverBg }}
           style={{ width: 24, height: 24, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
         >
           <Lucide icon={AppIcons.X} size={14} color={C.muted} />

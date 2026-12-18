@@ -1,6 +1,8 @@
 import { setFontScale, signal, Text, View, Scroll, windowSize } from "nsh";
 import { Input } from "nsh/base";
 import { Btn, C, Divider, KeyCap, Label, Pill } from "./components";
+import { AppIcons, Lucide } from "./icons";
+import { DISPLAY_STYLES, displayStyle, type DisplayStyle } from "./theme";
 import type { OneStore } from "./store";
 
 function Row(props: { label: string; value: string; mono?: boolean; valueColor?: string }) {
@@ -177,7 +179,7 @@ function inputStyle(): object {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: "#202023",
+    backgroundColor: C.inputBg,
     borderWidth: 1,
     borderColor: C.border,
     fontSize: 12,
@@ -250,7 +252,7 @@ export function RemoteSettings(props: { store: OneStore }) {
 
         <Each of={devices()} key={(d) => d.deviceId}>
           {(item) => (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", padding: 9, borderRadius: 8, backgroundColor: "#232326", borderWidth: 1, borderColor: C.border }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", padding: 9, borderRadius: 8, backgroundColor: C.subtleBg, borderWidth: 1, borderColor: C.border }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.green }} />
               <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -288,7 +290,7 @@ export function RemoteSettings(props: { store: OneStore }) {
           </View>
         </If>
 
-        <View style={{ gap: 4, padding: 9, borderRadius: 8, backgroundColor: "#1D1D1F", borderWidth: 1, borderColor: C.border }}>
+        <View style={{ gap: 4, padding: 9, borderRadius: 8, backgroundColor: C.codeBg, borderWidth: 1, borderColor: C.border }}>
           <Label>SELF-HOSTED RELAY + LINUX OUTBOUND CONNECTOR</Label>
           <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.muted, fontFamily: C.mono }}>
             ons-relay --listen 0.0.0.0:8787 --token RELAY_TOKEN{"\n"}
@@ -396,7 +398,7 @@ export function SettingsPanel(props: { store: OneStore }) {
         right: 0,
         top: 0,
         bottom: 0,
-        backgroundColor: "#05070ACC",
+        backgroundColor: C.scrim,
         alignItems: "center",
         justifyContent: "center",
         padding: panelPad(),
@@ -409,11 +411,14 @@ export function SettingsPanel(props: { store: OneStore }) {
           maxWidth: "100%",
           maxHeight: "92%",
           backgroundColor: C.panel,
+          backdropFilter: C.blur,
+          glassEffect: C.glassEffect,
+          glassTintColor: C.glassTint,
           borderRadius: 16,
           borderWidth: 1,
           borderColor: C.borderStrong,
           overflow: "hidden",
-          boxShadow: [{ x: 0, y: 20, blur: 44, color: "#00000066" }],
+          boxShadow: C.modalShadow ?? [{ x: 0, y: 20, blur: 44, color: "#00000066" }],
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border }}>
@@ -422,14 +427,14 @@ export function SettingsPanel(props: { store: OneStore }) {
           <Btn label="Close" small onPress={s.closeSettings} />
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: "#232326" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.subtleBg }}>
           <Each of={TABS} key={(t) => t.id}>
             {(item) => (
               <View
                 role="button"
                 accessibilityLabel={`Settings tab ${item().label}`}
                 onPress={() => tab.set(item().id)}
-                hoverStyle={{ backgroundColor: "#1A202B" }}
+                hoverStyle={{ backgroundColor: C.hoverBg }}
                 style={{
                   paddingHorizontal: 11,
                   paddingVertical: 6,
@@ -459,6 +464,56 @@ export function SettingsPanel(props: { store: OneStore }) {
                     Theme, how Ons looks and sounds, and the key you talk to it with. The Inbox uses the system dark
                     control-plane surface and follows the selected text scale.
                   </Text>
+                  <View style={{ gap: 8 }}>
+                    <Label>DISPLAY STYLE</Label>
+                    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                      <Each of={DISPLAY_STYLES} key={(o) => o.id}>
+                        {(opt) => {
+                          const active = () => (s.state().settings.displayStyle ?? displayStyle()) === opt().id;
+                          const icon = () => {
+                            const id = opt().id as DisplayStyle;
+                            return id === "default" ? AppIcons.Monitor : id === "frosted" ? AppIcons.Droplets : AppIcons.GlassWater;
+                          };
+                          return (
+                            <View
+                              role="button"
+                              accessibilityLabel={`Display style ${opt().label}`}
+                              onPress={() => s.setDisplayStyle(opt().id as DisplayStyle)}
+                              hoverStyle={{ backgroundColor: C.hoverBg, borderColor: C.borderStrong }}
+                              style={{
+                                flex: 1,
+                                minWidth: 150,
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 9,
+                                paddingHorizontal: 10,
+                                paddingVertical: 8,
+                                borderRadius: 10,
+                                backgroundColor: active() ? C.accentSoft : C.subtleBg,
+                                backdropFilter: C.blur,
+                                borderWidth: 1,
+                                borderColor: active() ? C.accent : C.border,
+                              }}
+                            >
+                              <View style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: active() ? C.card : C.subtleBg }}>
+                                <Lucide icon={icon()} size={15} color={active() ? C.accent : C.muted} />
+                              </View>
+                              <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                                <Text style={{ fontSize: 12, fontWeight: active() ? "700" : "600", color: active() ? C.text : C.soft }}>{opt().label}</Text>
+                                <Text style={{ fontSize: 10, color: C.faint, numberOfLines: 1 }}>{opt().description}</Text>
+                              </View>
+                              <If when={active()}>
+                                <Lucide icon={AppIcons.Check} size={13} color={C.accent} />
+                              </If>
+                            </View>
+                          );
+                        }}
+                      </Each>
+                    </View>
+                    <Text style={{ fontSize: 10.5, color: C.faint }}>
+                      Default keeps solid graphite surfaces; Frosted adds blurred translucent layers; Glass uses the system glass material with a stronger blur and luminous edge.
+                    </Text>
+                  </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     <Label>TEXT SIZE</Label>
                     <Btn label="100%" small onPress={() => setFontScale(1)} />
@@ -593,7 +648,7 @@ export function SettingsPanel(props: { store: OneStore }) {
           </If>
         </Scroll>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: "#232326", flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.subtleBg, flexWrap: "wrap" }}>
           <Btn
             label={s.demo() ? "Exit sample inbox" : "Enable sample inbox"}
             tone="accent"

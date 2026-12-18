@@ -163,7 +163,7 @@ function parseMarkdown(text: string): MdBlock[] {
 function CodeBlock(props: { text: string; lang?: string; error?: boolean; maxLines?: number }) {
   const full = () => splitLines(props.text, props.maxLines ?? 400);
   return (
-    <View selectable style={{ backgroundColor: "#1D1D20", borderWidth: 1, borderColor: C.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, gap: 4 }}>
+    <View selectable style={{ backgroundColor: C.codeBg, borderWidth: 1, borderColor: C.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, gap: 4 }}>
       <If when={!!props.lang}>
         <Text style={{ fontSize: 9.5, color: C.faint, fontFamily: C.mono }}>{props.lang}</Text>
       </If>
@@ -300,7 +300,7 @@ function MediaCard(props: { store: OneStore; image: MediaImage; caption?: string
           overflow: "hidden",
           borderWidth: 1,
           borderColor: C.border,
-          backgroundColor: "#1B1B1E",
+          backgroundColor: C.codeBg,
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -362,15 +362,15 @@ function FileCard(props: { store: OneStore; file: ChatFileCard; defaultOpen?: bo
     return rows.slice(0, 12).join("\n") + (cut ? `\n… ${rows.length - 12} more lines` : "");
   };
   return (
-    <View style={{ borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: "#242427", overflow: "hidden" }}>
+    <View style={{ borderWidth: 1, borderColor: C.border, borderRadius: 10, backgroundColor: C.card, overflow: "hidden" }}>
       <View
         role="button"
         accessibilityLabel={`File ${f().name}`}
         onPress={() => hasBody() && open.set(!open())}
-        hoverStyle={{ backgroundColor: "#2D2D31" }}
+        hoverStyle={{ backgroundColor: C.hoverBg }}
         style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 11, paddingVertical: 8 }}
       >
-        <View style={{ width: 26, height: 26, borderRadius: 7, backgroundColor: "#343439", alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 26, height: 26, borderRadius: 7, backgroundColor: C.subtleBg, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ fontSize: 10, color: C.soft }}>{f().kind === "image" ? "IMG" : f().kind === "markdown" ? "MD" : "FILE"}</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
@@ -387,7 +387,7 @@ function FileCard(props: { store: OneStore; file: ChatFileCard; defaultOpen?: bo
         <View style={{ borderTopWidth: 1, borderTopColor: C.border }}>
           <If when={!!f().image} else={
           <If when={f().diff != null} else={<If when={f().kind === "markdown" && f().text != null && (open() || (f().lines ?? 0) <= 24)} else={<CodeBlock text={codeText()} lang={f().lang} />}><View selectable style={{ padding: 12 }}><MarkdownLite text={f().text ?? ""} /></View></If>}>
-            <View selectable style={{ backgroundColor: "#1B1B1E", paddingVertical: 6 }}>
+            <View selectable style={{ backgroundColor: C.codeBg, paddingVertical: 6 }}>
               <Each of={diffLines().split("\n")} key="index">
                 {(line) => {
                   const s = () => line();
@@ -427,8 +427,8 @@ function FileCard(props: { store: OneStore; file: ChatFileCard; defaultOpen?: bo
 function LinkCard(props: { link: { url?: string | null; title?: string | null; about?: string | null } }) {
   const l = () => props.link;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: "#242427" }}>
-      <View style={{ width: 26, height: 26, borderRadius: 7, backgroundColor: "#343439", alignItems: "center", justifyContent: "center" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: C.card }}>
+      <View style={{ width: 26, height: 26, borderRadius: 7, backgroundColor: C.subtleBg, alignItems: "center", justifyContent: "center" }}>
         <Text style={{ fontSize: 10, color: C.muted }}>WEB</Text>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -474,7 +474,7 @@ function ToolBody(props: { block: ChatToolBlock; store: OneStore }) {
         <CodeBlock text={b().body ?? ""} />
       </If>
       <If when={!!b().plan}>
-        <View selectable style={{ borderWidth: 1, borderColor: "#55555E", borderRadius: 10, backgroundColor: "#242427", padding: 12, gap: 7 }}>
+        <View selectable style={{ borderWidth: 1, borderColor: "#55555E", borderRadius: 10, backgroundColor: C.card, padding: 12, gap: 7 }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: C.soft }}>Plan</Text>
           <MarkdownLite text={b().plan ?? ""} />
         </View>
@@ -483,7 +483,7 @@ function ToolBody(props: { block: ChatToolBlock; store: OneStore }) {
         <CodeBlock text={b().result ?? ""} error={b().error === true} />
       </If>
       <If when={!!b().result && (b().name === "Agent" || b().name === "Task") && b().error !== true}>
-        <View selectable style={{ padding: 10, borderRadius: 8, backgroundColor: "#242427" }}>
+        <View selectable style={{ padding: 10, borderRadius: 8, backgroundColor: C.card }}>
           <MarkdownLite text={b().result ?? ""} />
         </View>
       </If>
@@ -636,7 +636,7 @@ function UserMessage(props: { message: ChatMessage; store: OneStore; copied: () 
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, maxWidth: "86%" }}>
           <Each of={docs()} key="index">
             {(f) => (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, height: 32, borderRadius: 9, borderWidth: 1, borderColor: C.border, backgroundColor: "#28282C" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, height: 32, borderRadius: 9, borderWidth: 1, borderColor: C.border, backgroundColor: C.card }}>
                 <Text style={{ fontSize: 11.5, color: C.soft, numberOfLines: 1 }}>{f().name}</Text>
               </View>
             )}
@@ -651,7 +651,7 @@ function UserMessage(props: { message: ChatMessage; store: OneStore; copied: () 
             paddingHorizontal: 14,
             paddingVertical: 10,
             borderRadius: 16,
-            backgroundColor: "#38383D",
+            backgroundColor: C.bubble,
             borderWidth: 1,
             borderColor: "#4A4A50",
           }}
@@ -702,7 +702,7 @@ function AssistantMessage(props: { message: ChatMessage; store: OneStore; isLast
               Clipboard.writeText(said());
               s().showToast("Copied reply");
             }}
-            hoverStyle={{ backgroundColor: "#343439" }}
+            hoverStyle={{ backgroundColor: C.subtleBg }}
             style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 }}
           >
             <Text style={{ fontSize: 10.5, color: C.faint }}>Copy</Text>
@@ -808,9 +808,9 @@ export function ChatPane(props: { store: OneStore }) {
         </If>
 
         <If when={r() !== null}>
-          <Card selectable style={{ backgroundColor: "#2A2A2D", borderColor: "#3D3D42", borderRadius: 16, padding: 14, gap: 11 }}>
+          <Card selectable style={{ backgroundColor: C.card, borderColor: "#3D3D42", borderRadius: 16, padding: 14, gap: 11 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: "#3A3A3E", maxWidth: "72%" }}>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: C.subtleBg, maxWidth: "72%" }}>
                 <Text style={{ fontSize: 11.5, fontWeight: "600", color: "#D6D6DA", numberOfLines: 1 }}>{lastUserPrompt()}</Text>
               </View>
               <View style={{ flex: 1 }} />
@@ -848,7 +848,7 @@ export function ChatPane(props: { store: OneStore }) {
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 <Each of={r()?.metrics ?? []} key="index">
                   {(m) => (
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: "#27362D", borderWidth: 1, borderColor: "#355143" }}>
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: C.greenSoft, borderWidth: 1, borderColor: "#355143" }}>
                       <Text style={{ fontSize: 11, fontWeight: "700", color: "#8CE5B0", fontFamily: C.mono }}>{m()}</Text>
                     </View>
                   )}
@@ -925,7 +925,7 @@ function CommandPanel(props: {
                 role="button"
                 accessibilityLabel={`Command ${c().name}`}
                 onPress={() => props.onPick(c().name)}
-                hoverStyle={{ backgroundColor: "#35353A" }}
+                hoverStyle={{ backgroundColor: C.hoverBg }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -991,7 +991,7 @@ function FilePanel(props: {
                 role="button"
                 accessibilityLabel={`Mention ${f()}`}
                 onPress={() => props.onPick(f())}
-                hoverStyle={{ backgroundColor: "#35353A" }}
+                hoverStyle={{ backgroundColor: C.hoverBg }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -1044,7 +1044,7 @@ function ArgPanel(props: {
                 role="button"
                 accessibilityLabel={`Arg ${o().value}`}
                 onPress={() => props.onPick(o().value)}
-                hoverStyle={{ backgroundColor: "#35353A" }}
+                hoverStyle={{ backgroundColor: C.hoverBg }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -1168,7 +1168,7 @@ export function ComposerMenu(props: { store: OneStore; agent: Agent | null; onPi
           borderRadius: 12,
           borderWidth: 1,
           borderColor: C.border,
-          backgroundColor: "#28282C",
+          backgroundColor: C.card,
           overflow: "hidden",
           maxWidth: 520,
           width: "100%",
@@ -1224,7 +1224,7 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
       role={onPress ? "button" : undefined}
       accessibilityLabel={accessibility ?? label}
       onPress={onPress}
-      hoverStyle={onPress ? { backgroundColor: "#35353A" } : undefined}
+      hoverStyle={onPress ? { backgroundColor: C.hoverBg } : undefined}
       style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 7, height: 24, borderRadius: 6, backgroundColor: active ? "#35353A" : "transparent" }}
     >
       <Text style={{ fontSize: 11.5, color: active ? C.text : C.muted, numberOfLines: 1 }}>{label}</Text>
@@ -1251,7 +1251,7 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
       return o.label.toLowerCase() === current || o.value.toLowerCase() === current;
     };
     return (
-      <View style={{ marginBottom: 6, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: "#28282C", padding: 4, gap: 1, maxWidth: 340 }}>
+      <View style={{ marginBottom: 6, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, padding: 4, gap: 1, maxWidth: 340 }}>
         <Text style={{ fontSize: 10.5, color: C.faint, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 2 }}>
           {field === "model" ? "Model · also new sessions' default" : field === "effort" ? "Effort" : "Mode · new sessions start in the one you pick"}
         </Text>
@@ -1261,7 +1261,7 @@ export function ComposerChips(props: { store: OneStore; agent: Agent | null }) {
               role="button"
               accessibilityLabel={`${field} ${o().label}`}
               onPress={() => pick(field, o().value, o().label)}
-              hoverStyle={{ backgroundColor: "#35353A" }}
+              hoverStyle={{ backgroundColor: C.hoverBg }}
               style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 6, backgroundColor: i() === clampComposerIndex(optionIndex(), list.length) ? "#3A3A40" : "transparent" }}
             >
               <View style={{ flex: 1, minWidth: 0 }}>

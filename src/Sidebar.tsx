@@ -38,7 +38,7 @@ function InboxAgentRow(props: { store: OneStore; agent: Agent }) {
       role="button"
       accessibilityLabel={`Agent ${a().name}`}
       onPress={() => s.selectAgent(a().name)}
-      hoverStyle={{ backgroundColor: "#333337" }}
+      hoverStyle={{ backgroundColor: C.hoverBg }}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -102,6 +102,9 @@ export function Sidebar(props: { store: OneStore }) {
         width: 252,
         alignSelf: "stretch",
         backgroundColor: C.panel,
+        backdropFilter: C.blur,
+        glassEffect: C.glassEffect,
+        glassTintColor: C.glassTint,
         borderRightWidth: 1,
         borderRightColor: C.border,
       }}
@@ -164,7 +167,7 @@ export function Sidebar(props: { store: OneStore }) {
               role="button"
               accessibilityLabel="Preview sample inbox"
               onPress={s.toggleDemo}
-              style={{ alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7, backgroundColor: "#343438", borderWidth: 1, borderColor: C.border }}
+              style={{ alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7, backgroundColor: C.border, borderWidth: 1, borderColor: C.border }}
             >
               <Text style={{ fontSize: 11, color: C.text, fontWeight: "600" }}>Preview sample inbox</Text>
             </View>
@@ -212,14 +215,15 @@ export function Sidebar(props: { store: OneStore }) {
         role="button"
         accessibilityLabel="Open settings and diagnostics"
         onPress={s.openSettings}
-        hoverStyle={{ backgroundColor: "#303034" }}
+        hoverStyle={{ backgroundColor: C.hoverBg }}
         style={{
           marginHorizontal: 8,
           marginBottom: 8,
           paddingHorizontal: 10,
           paddingVertical: 9,
           borderRadius: 10,
-          backgroundColor: "#222225",
+          backgroundColor: C.card,
+          backdropFilter: C.blur,
           borderWidth: 1,
           borderColor: C.border,
           gap: 4,
