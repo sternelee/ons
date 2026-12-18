@@ -479,4 +479,7 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 - 悬停展开时保持快捷条锚点不动，窗口向左扩展并向右对齐；新增 `edgePanelFitsAbove(barY, barHeight, panelHeight,
   areaTop, areaBottom)`：当下方空间不足且上方有足够空间时，窗口原点移到快捷条上方、根容器使用
   `flexDirection: column-reverse`，面板显示在快捷条上方；面板固定/关闭后仍以快捷条锚点定位。
+- 修复 hover 抖动：`activeDisplay()` 不再在定位 effect 内读取 `win.state()`（移除 window state 回写反馈环），
+  并用 `lastBoundsKey / requestedBounds` 区分程序化扩展与用户拖动，程序化 setBounds 触发的 boundsChange
+  不再回写 anchor；空间不足时根据左右空间选择扩展方向（保持快捷条屏幕位置固定）。
 - UI 测试补充 `edgePanelFitsAbove` 上/下翻转断言。

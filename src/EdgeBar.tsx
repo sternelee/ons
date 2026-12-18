@@ -85,15 +85,6 @@ export function EdgeBar(props: { store: OneStore }) {
       });
       if (containing) return containing;
     }
-    const edgeStateDisplay = win?.state()?.display;
-    if (edgeStateDisplay) {
-      return screenList.find((d) => d.id === edgeStateDisplay.id) ?? edgeStateDisplay;
-    }
-    const main = Window.get("main");
-    const mainStateDisplay = main?.state()?.display;
-    if (mainStateDisplay) {
-      return screenList.find((d) => d.id === mainStateDisplay.id) ?? mainStateDisplay;
-    }
     return screenList.find((d) => d.primary) ?? screenList[0];
   };
 
@@ -117,6 +108,17 @@ export function EdgeBar(props: { store: OneStore }) {
     return edgePanelFitsAbove(y, BAR_HEIGHT, panelHeight(), area.origin.y, area.origin.y + area.size.height);
   };
 
+  const expandLeft = () => {
+    const { x, area } = barAnchor();
+    if (!area) return true;
+    return x - (EXPANDED_WIDTH - COLLAPSED_WIDTH) >= area.origin.x + 8;
+  };
+
+  // Track the last programmatic bounds so the boundsChange listener can tell
+  // our own hover expansion from a user drag (and never feedback-loop).
+  let lastBoundsKey = "";
+  let requestedBounds: { x: number; y: number; width: number; height: number } | null = null;
+
   // Restore persisted anchor once app state has loaded (edge may mount before main).
   effect(() => {
     if (anchor() !== null) return;
@@ -133,10 +135,18 @@ export function EdgeBar(props: { store: OneStore }) {
     if (!area) return;
     const expanded = open();
     const above = panelAbove();
+    const left = expandLeft();
+    const delta = EXPANDED_WIDTH - COLLAPSED_WIDTH;
     const width = expanded ? EXPANDED_WIDTH : COLLAPSED_WIDTH;
     const height = expanded ? BAR_HEIGHT + PANEL_GAP + panelHeight() : BAR_HEIGHT;
-    const x = clamp(barX - (expanded ? EXPANDED_WIDTH - COLLAPSED_WIDTH : 0), area.origin.x + 8, area.origin.x + area.size.width - width - 8);
+    // Keep the bar itself fixed on screen: expand left when there is room,
+    // otherwise keep the window's left edge and grow right.
+    const x = expanded && left ? barX - delta : barX;
     const y = above ? barY - panelHeight() : barY;
+    const key = `${Math.round(x)},${Math.round(y)},${width},${height}`;
+    if (key === lastBoundsKey) return;
+    lastBoundsKey = key;
+    requestedBounds = { x, y, width, height };
     win.setBounds({
       origin: { x, y },
       size: { width, height },
@@ -145,14 +155,29 @@ export function EdgeBar(props: { store: OneStore }) {
   });
 
   // Persist user drags: native windowDrag moves the window; map its settled
-  // bounds back to the collapsed bar anchor (keeping the bar fixed while the
-  // hover panel expands and when the panel flips above).
+  // bounds back to the collapsed bar anchor. Programmatic hover expansion is
+  // ignored so the anchor never changes while hovering.
   if (win) {
     effect(() => {
       return win!.on("boundsChange", ({ bounds }) => {
+        const boundsKey = `${Math.round(bounds.origin.x)},${Math.round(bounds.origin.y)},${Math.round(bounds.size.width)},${Math.round(bounds.size.height)}`;
+        if (boundsKey === lastBoundsKey) {
+          requestedBounds = null;
+          return;
+        }
+        if (requestedBounds) {
+          const same =
+            Math.abs(bounds.origin.x - requestedBounds.x) <= 1 &&
+            Math.abs(bounds.origin.y - requestedBounds.y) <= 1 &&
+            Math.abs(bounds.size.width - requestedBounds.width) <= 1 &&
+            Math.abs(bounds.size.height - requestedBounds.height) <= 1;
+          requestedBounds = null;
+          if (same) return;
+        }
         const expanded = open();
         const above = expanded && panelAbove();
-        const barX = bounds.origin.x + (expanded ? EXPANDED_WIDTH - COLLAPSED_WIDTH : 0);
+        const left = expandLeft();
+        const barX = bounds.origin.x + (expanded && left ? EXPANDED_WIDTH - COLLAPSED_WIDTH : 0);
         const barY = above ? bounds.origin.y + bounds.size.height - BAR_HEIGHT : bounds.origin.y;
         const current = anchor();
         if (!current || Math.abs(current.x - barX) > 0.5 || Math.abs(current.y - barY) > 0.5) {
@@ -210,7 +235,7 @@ export function EdgeBar(props: { store: OneStore }) {
       style={{
         flex: 1,
         flexDirection: open() && panelAbove() ? "column-reverse" : "column",
-        alignItems: "flex-end",
+        alignItems: open() && !expandLeft() ? "flex-start" : "flex-end",
         backgroundColor: "transparent",
       }}
     >

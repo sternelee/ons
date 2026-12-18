@@ -143,11 +143,13 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
   使用 `resources/logo.png`（128×128）替换原字母 O；Relay Web UI（`ext/ons-native/web/index.html` 与
   `cloudflare/index.html`）头部 logo 与 favicon 使用内嵌的 96×96 JPEG data URI，不依赖额外静态资源。
 - **Edge Pill / HUD**：右上角悬浮 Pill（Logo + `blocked/working/done/idle` 数字计数 + Inbox 入口），置顶透明无任务栏；
-  支持按住拖动到任意屏幕位置（位置持久化到 state，限制在可见区域内，支持多显示器）；
+  支持按住拖动到任意屏幕位置（位置持久化到 state，限制在可见区域内，支持多显示器）；悬停展开面板时
+  快捷条本体保持屏幕位置不动（按空间自动向左/右扩展，必要时向上翻转）；
   hover 数字时窗口向左扩展为快捷预览面板，列出对应状态的 coding agents、kind 标签、最新会话标题/摘要；
   当快捷条位于屏幕偏下方、下方空间不足时，预览面板自动翻转到快捷条上方显示；
   点击 Agent 行或再次点击同一数字进入对应 Chat 会话并聚焦主窗口，窗口高度随列表动态调整；
-  面板与状态栏无缝衔接，鼠标移入面板会取消离开计时，移出后延迟 260ms 收起，避免鼠标跨区域时闪烁。
+  面板与状态栏无缝衔接，鼠标移入面板会取消离开计时，移出后延迟 260ms 收起，避免鼠标跨区域时闪烁；
+  程序化 `setBounds` 与用户拖动通过 requested bounds 区分，避免窗口状态回写造成的 hover 抖动循环。
 - **信息架构对齐 One v0.5.4**：侧栏 `Inbox / Agents / Machines / One Memory`，Agents 按项目分组显示 Recap 线程标题；
   Inbox 问题卡带问题正文、`Recommended` 选项与推荐理由，完成卡按 `done/info/question/action/warning/error/waiting`
   渲染 typed lines、完成概率条与 `NEXT STEPS`；Settings 分为 General / Recaps & AI / Native / Machines & Security；
