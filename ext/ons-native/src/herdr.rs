@@ -126,6 +126,30 @@ fn hc_disabled() -> bool {
     matches!(env::var("NSH_ONE_DISABLE_HC").as_deref(), Ok("1") | Ok("true"))
 }
 
+fn herdr_app_socket_path() -> PathBuf {
+    env::var("HERDR_APP_SOCKET")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home_dir().join(".config").join("herdr-app").join("herdr-app.sock"))
+}
+
+#[cfg(unix)]
+fn unix_socket_live(path: &PathBuf) -> bool {
+    use std::os::unix::net::UnixStream;
+    UnixStream::connect(path).is_ok()
+}
+
+#[cfg(not(unix))]
+fn unix_socket_live(_path: &PathBuf) -> bool {
+    false
+}
+
+/// Herdr.app's hc terminals live in herdr-core independently of the GUI, so
+/// they can outlive the app being closed. Only merge them while Herdr.app's
+/// IPC socket is actually accepting connections.
+fn herdr_app_running() -> bool {
+    unix_socket_live(&herdr_app_socket_path())
+}
+
 fn hc_kind(raw: &str) -> String {
     match raw.to_ascii_lowercase().as_str() {
         "claude-code" | "claude" => "claude".to_owned(),
@@ -185,6 +209,9 @@ fn hc_get(address: &str) -> Option<Value> {
 fn hc_snapshot() -> Result<(Vec<Value>, Vec<Value>), String> {
     if hc_disabled() {
         return Err("hc disabled".to_owned());
+    }
+    if !herdr_app_running() {
+        return Err("herdr app is not running".to_owned());
     }
     let out = run_cli(
         &hc_bin(),
@@ -421,9 +448,7 @@ pub fn hc_keys(address: &str, keys: &[String]) -> Result<Value, String> {
 }
 
 pub fn hc_focus(address: &str) -> Result<Value, String> {
-    let socket = env::var("HERDR_APP_SOCKET")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| home_dir().join(".config").join("herdr-app").join("herdr-app.sock"));
+    let socket = herdr_app_socket_path();
     #[cfg(unix)]
     {
         use std::os::unix::net::UnixStream;
@@ -443,11 +468,87 @@ pub fn hc_focus(address: &str) -> Result<Value, String> {
     }
 }
 
+fn agent_kind_slug(kind: &str) -> String {
+    let lower = kind.to_ascii_lowercase();
+    if lower.contains("claude") {
+        "claude".to_owned()
+    } else if lower.contains("codex") {
+        "codex".to_owned()
+    } else if lower == "pi" || lower.starts_with("pi-") {
+        "pi".to_owned()
+    } else if lower.is_empty() {
+        "agent".to_owned()
+    } else {
+        let slug = sanitize_name(kind);
+        if slug.is_empty() { "agent".to_owned() } else { slug }
+    }
+}
+
+/// herdr CLI agent records do not carry a `name`; derive a stable, readable
+/// one from the project folder + agent kind and disambiguate collisions with
+/// the pane id. Existing names (including hc terminals) are preserved.
+fn ensure_agent_names(snapshot: &mut Value) {
+    let Some(agents) = snapshot.get_mut("agents").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut used: Vec<String> = agents
+        .iter()
+        .filter_map(|a| a.get("name").and_then(Value::as_str))
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned)
+        .collect();
+    for agent in agents.iter_mut() {
+        let has_name = agent
+            .get("name")
+            .and_then(Value::as_str)
+            .map(|n| !n.trim().is_empty())
+            .unwrap_or(false);
+        if has_name {
+            continue;
+        }
+        let kind = agent.get("agent").and_then(Value::as_str).unwrap_or("");
+        let kind_slug = agent_kind_slug(kind);
+        let cwd = agent
+            .get("foreground_cwd")
+            .and_then(Value::as_str)
+            .or_else(|| agent.get("cwd").and_then(Value::as_str))
+            .unwrap_or("");
+        let project_raw = cwd.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+        let project = sanitize_name(project_raw);
+        let mut base = if project.is_empty() {
+            kind_slug
+        } else {
+            format!("{project}-{kind_slug}")
+        };
+        if base.is_empty() {
+            base = "agent".to_owned();
+        }
+        let mut name = base.clone();
+        if used.iter().any(|n| n == &name) {
+            let pane = agent.get("pane_id").and_then(Value::as_str).unwrap_or("");
+            let suffix = sanitize_name(pane);
+            if !suffix.is_empty() {
+                name = format!("{base}-{suffix}");
+            }
+            let mut n = 2;
+            while used.iter().any(|u| u == &name) {
+                name = format!("{base}-{n}");
+                n += 1;
+            }
+        }
+        used.push(name.clone());
+        if let Some(obj) = agent.as_object_mut() {
+            obj.insert("name".to_owned(), json!(name));
+        }
+    }
+}
+
 pub fn snapshot() -> Result<Value, String> {
     let herdr = rpc("session.snapshot", json!({}));
     match herdr {
         Ok(result) => {
             let mut snapshot = result.get("snapshot").cloned().unwrap_or(result);
+            ensure_agent_names(&mut snapshot);
             merge_hc(&mut snapshot);
             Ok(snapshot)
         }
@@ -463,6 +564,7 @@ pub fn snapshot() -> Result<Value, String> {
                 "source": "herdr-app",
                 "herdrError": herdr_error,
             });
+            ensure_agent_names(&mut snapshot);
             if merge_hc(&mut snapshot) {
                 Ok(snapshot)
             } else {
@@ -677,6 +779,42 @@ mod tests {
         assert!(!is_shell_agent("claude-code"));
         assert_eq!(sanitize_name("rpi-extension / main"), "rpi-extension---main");
         assert_eq!(take_last_lines("a\nb\nc\nd", 2), "c\nd");
+    }
+
+    #[test]
+    fn derives_names_for_herdr_cli_agents() {
+        let mut snapshot = json!({
+            "agents": [
+                {"agent": "pi-bolt", "pane_id": "w5:p4", "cwd": "/Users/you/code/pi-bunny", "foreground_cwd": "/Users/you/code/pi-bunny"},
+                {"agent": "claude", "pane_id": "w5:p5", "cwd": "/Users/you/code/ons", "foreground_cwd": "/Users/you/code/ons"},
+                {"agent": "claude", "pane_id": "w5:p6", "cwd": "/Users/you/code/ons", "foreground_cwd": "/Users/you/code/ons"},
+                {"agent": "claude", "name": "custom-name", "cwd": "/tmp/x"}
+            ]
+        });
+        ensure_agent_names(&mut snapshot);
+        let names: Vec<&str> = snapshot["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names[0], "pi-bunny-pi");
+        assert_eq!(names[1], "ons-claude");
+        assert_eq!(names[2], "ons-claude-w5p6");
+        assert_eq!(names[3], "custom-name");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn socket_liveness_checks_listener() {
+        use std::os::unix::net::UnixListener;
+        let path = std::env::temp_dir().join(format!("ons-socket-test-{}-{}.sock", std::process::id(), now_millis()));
+        let _ = fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).expect("bind test socket");
+        assert!(unix_socket_live(&path));
+        drop(listener);
+        let _ = fs::remove_file(&path);
+        assert!(!unix_socket_live(&path));
     }
 
     #[test]

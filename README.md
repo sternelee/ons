@@ -35,7 +35,9 @@ saveState / info`。
 - **herdr CLI 运行时**：`~/.config/herdr/herdr.sock`（支持 `HERDR_SOCKET`、`HERDR_CONFIG_PATH`）
 - **Herdr.app（spaces/tabs/panes GUI）**：通过 `hc ls --json` / `hc get` / `hc read` / `hc send` / `hc keys`
   发现并控制 herdr-core 中的实时终端；`hc` 默认取 `~/.local/bin/hc`，可用 `HC_BIN` 覆盖。
-  调试时可设 `NSH_ONE_DISABLE_HC=1` 只保留 CLI 运行时。
+  仅在 Herdr.app 的 IPC socket（`~/.config/herdr-app/herdr-app.sock`）可连接时合并 `hc` 终端，避免退出 App 后
+  herdr-core 中遗留的旧 `hc` 会话混入当前 herdr CLI 会话；herdr CLI 的 agent 记录缺少 `name` 时会按
+  `<项目目录>-<agent 类型>`（重复时追加 pane id）自动生成稳定名称。调试时可设 `NSH_ONE_DISABLE_HC=1` 只保留 CLI 运行时。
 
 Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked/working/done/idle`；
 当终端没有会话 ID 时，Claude Code / Codex 会话文件按 cwd 匹配最新本地 jsonl。

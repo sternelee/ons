@@ -453,3 +453,19 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
 - 前端 `buildRecap` 在本机模式下优先读取会话最后一条 assistant 文本再交给 `One.recap`，仅在无会话文本时回退
   清理后的 pane 输出；检测旧版已保存 Recap 是否含 banner/block 字符并自动重建。
 - Recap 卡片底部来源行改为 flex + minWidth:0 + numberOfLines:1，并只显示源文件名，避免长 JSONL 路径溢出卡片。
+
+
+## 17. Herdr 双数据源与 CLI agent 名称修复
+
+- 现象：退出 Herdr.app 后在 herdr CLI 新开的 `pi`（pi-bunny）/ `claude`（ons）未显示，ons 仍显示旧的
+  nanoterm `hc` 终端。原因是 `hc` 终端存活于 herdr-core，不受 App 退出影响，`merge_hc` 仍把它们并入；
+  同时 herdr CLI 的 `session.snapshot` agent 记录没有 `name`，前端 `normalizeAgents` 会跳过无名 agent。
+- 修复 `herdr.rs`：
+  - 新增 `herdr_app_socket_path / unix_socket_live / herdr_app_running`，`hc_snapshot()` 在
+    Herdr.app IPC socket 无法连接时直接跳过，避免合并遗留 hc 终端；
+  - 新增 `ensure_agent_names`：对缺少 `name` 的 herdr CLI agent，按 `foreground_cwd/cwd` 项目目录 +
+    agent 类型生成名称（如 `pi-bunny-pi`、`ons-claude`），冲突时追加 `pane_id` 或序号；已有名称不变；
+  - `snapshot()` 在合并 hc 前调用 `ensure_agent_names`，herdr 失败回退分支同样处理；
+  - `hc_focus` 复用统一 socket 路径 helper；新增 Rust 单测 `derives_names_for_herdr_cli_agents`、
+    `socket_liveness_checks_listener`。
+- 文档同步说明 Herdr.app 关闭时不再合并 hc 终端；调试仍可用 `NSH_ONE_DISABLE_HC=1`。
