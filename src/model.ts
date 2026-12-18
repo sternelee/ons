@@ -82,6 +82,9 @@ export interface PersistedState {
     relayUrl?: string;
     relayToken?: string;
     relayHostId?: string;
+    publishEnabled?: boolean;
+    publishHostId?: string;
+    publishName?: string;
   };
 }
 

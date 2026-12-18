@@ -243,7 +243,17 @@ function defaultState(): PersistedState {
     archived: [],
     recaps: {},
     history: [],
-    settings: { routerModel: "", recapModel: "", soundEnabled: true, relayUrl: "", relayToken: "", relayHostId: "" },
+    settings: {
+      routerModel: "",
+      recapModel: "",
+      soundEnabled: true,
+      relayUrl: "",
+      relayToken: "",
+      relayHostId: "",
+      publishEnabled: false,
+      publishHostId: "",
+      publishName: "",
+    },
   };
 }
 
@@ -264,6 +274,9 @@ function normalizeState(raw: unknown): PersistedState {
       relayUrl: value.settings?.relayUrl ?? "",
       relayToken: value.settings?.relayToken ?? "",
       relayHostId: value.settings?.relayHostId ?? "",
+      publishEnabled: value.settings?.publishEnabled === true,
+      publishHostId: value.settings?.publishHostId ?? "",
+      publishName: value.settings?.publishName ?? "",
     },
   };
 }
@@ -347,6 +360,10 @@ export interface OneStore {
   relayHostId: Signal<string | null>;
   relayState: Signal<"off" | "connecting" | "on" | "error">;
   relayError: Signal<string | null>;
+  publishState: Signal<"off" | "connecting" | "on" | "error">;
+  publishError: Signal<string | null>;
+  publishHostId: Signal<string>;
+  publishName: Signal<string>;
   agents: () => Agent[];
   allAgents: () => Agent[];
   queue: () => Agent[];
@@ -408,6 +425,9 @@ export interface OneStore {
   connectRelay: (url?: string, token?: string) => void;
   disconnectRelay: () => void;
   selectRelayHost: (hostId: string) => void;
+  startPublish: () => void;
+  stopPublish: () => void;
+  togglePublish: () => void;
   ensureChatExtras: (agent: Agent) => void;
   sendChatControl: (command: string) => void;
   cycleChatMode: (label: string) => void;
@@ -561,6 +581,10 @@ export function createStore(): OneStore {
   const relayHostId = signal<string | null>(null);
   const relayState = signal<"off" | "connecting" | "on" | "error">("off");
   const relayError = signal<string | null>(null);
+  const publishState = signal<"off" | "connecting" | "on" | "error">("off");
+  const publishError = signal<string | null>(null);
+  const publishHostId = signal("this-device");
+  const publishName = signal("This Device");
 
   let interval: number | undefined;
   let platformInterval: number | undefined;
@@ -568,6 +592,10 @@ export function createStore(): OneStore {
   let relayAutoReconnect = false;
   let relayReconnectTimer: number | undefined;
   let relaySeq = 0;
+  let publishSocket: WebSocket | null = null;
+  let publishAutoReconnect = false;
+  let publishReconnectTimer: number | undefined;
+  let publishStatusTimer: number | undefined;
   const relayPending = new Map<string, (msg: any) => void>();
   const relayActive = () => relayState() === "on";
   let platformTick = 0;
@@ -2258,12 +2286,20 @@ export function createStore(): OneStore {
     relayError.set(null);
     relayHosts.set([]);
     relayHostId.set(null);
-    relayUrl.set("");
-    relayToken.set("");
+    const sharing = publishState() === "on" || publishState() === "connecting";
+    if (!sharing) {
+      relayUrl.set("");
+      relayToken.set("");
+    }
     const prev = state();
-    state.set({ ...prev, settings: { ...prev.settings, relayUrl: "", relayToken: "", relayHostId: "" } });
+    state.set({
+      ...prev,
+      settings: sharing
+        ? { ...prev.settings, relayHostId: "" }
+        : { ...prev.settings, relayUrl: "", relayToken: "", relayHostId: "" },
+    });
     persist();
-    showToast("Relay disconnected");
+    showToast(sharing ? "Relay viewer disconnected (sharing stays on)" : "Relay disconnected");
     refresh(true);
   };
 
@@ -2282,6 +2318,320 @@ export function createStore(): OneStore {
     lastInboxKey = "";
     if (host?.snapshot) applyRemoteSnapshot(hostId, host.snapshot, true);
     else snap.set({ ok: true, connected: true, version: "relay", protocol: 2, events: 0, snapshot: { agents: [], panes: [] }, error: null });
+  };
+
+  const localEnvelope = (force = false) => parseJson<SnapshotEnvelope>(
+    force ? One.refresh() : One.snapshot(),
+    { ok: false, connected: false },
+  );
+  const localSnapshot = (force = false): any => {
+    const env = localEnvelope(force) as any;
+    return env?.snapshot ?? env ?? null;
+  };
+  const localAgents = (force = false): Agent[] => normalizeAgents(localEnvelope(force));
+
+  const publishHostLabel = () => (publishHostId().trim() || "this-device").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 64) || "this-device";
+
+  const sendPublishRaw = (payload: object): boolean => {
+    if (!publishSocket || publishSocket.readyState !== 1) return false;
+    try {
+      publishSocket.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const sendPublishStatus = () => {
+    if (!publishSocket || publishSocket.readyState !== 1) return;
+    const env = localEnvelope(true) as any;
+    const snapshot = env?.snapshot ?? (env && env.agents ? env : null);
+    if (!snapshot) return;
+    sendPublishRaw({ t: "status", hostId: publishHostLabel(), snapshot, at: Date.now() });
+  };
+
+  const findLocalAgent = (name: string): Agent | null => {
+    if (!name) return null;
+    return localAgents(false).find((a) => a.name === name) ?? null;
+  };
+
+  const publishAction = (msg: any): { ok: true; result: any } | { ok: false; error: string } => {
+    const action = String(msg.action || "");
+    const agentName = String(msg.agent || msg.target || "");
+    try {
+      if (action === "snapshot") {
+        const env = localEnvelope(true) as any;
+        const snapshot = env?.snapshot ?? (env && env.agents ? env : null);
+        if (!snapshot) return { ok: false, error: env?.error || "herdr offline" };
+        return { ok: true, result: snapshot };
+      }
+      if (action === "list") {
+        const env = localEnvelope(true) as any;
+        const snapshot = env?.snapshot ?? (env && env.agents ? env : null);
+        return { ok: true, result: { agents: snapshot?.agents ?? [] } };
+      }
+      if (action === "echo") {
+        return { ok: true, result: { ok: true, echo: msg.payload ?? null } };
+      }
+      if (action === "media") {
+        const path = String(msg.path || "");
+        if (!path) return { ok: false, error: "media missing path" };
+        const res = parseJson<{ ok: boolean; error?: string }>(One.mediaUrl(path), { ok: false, error: "bad response" });
+        if (!res.ok) return { ok: false, error: res.error || "could not read image" };
+        return { ok: true, result: res };
+      }
+      if (action === "commands") {
+        let kind = String(msg.kind || "");
+        let cwd = String(msg.cwd || "");
+        if (agentName) {
+          const agent = findLocalAgent(agentName);
+          if (agent) {
+            if (!kind) kind = agent.kind;
+            if (!cwd) cwd = agent.cwd;
+          }
+        }
+        return { ok: true, result: parseJson<any>(One.chatCommands(kind, cwd), { ok: false, commands: [] }) };
+      }
+      if (action === "files") {
+        let cwd = String(msg.cwd || "");
+        if (!cwd && agentName) {
+          const agent = findLocalAgent(agentName);
+          if (agent) cwd = agent.cwd;
+        }
+        return { ok: true, result: parseJson<any>(One.projectFiles(cwd), { ok: false, files: [] }) };
+      }
+
+      if (action === "pane_read") {
+        const paneId = String(msg.paneId || msg.pane_id || "");
+        if (!paneId) return { ok: false, error: "pane_read missing paneId" };
+        const lines = Number(msg.lines ?? 120);
+        const res = parseJson<{ ok: boolean; text?: string; error?: string }>(One.readPane(paneId, lines), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "pane read failed" };
+        return { ok: true, result: { ok: true, text: res.text ?? "", paneId } };
+      }
+
+      const agent = findLocalAgent(agentName);
+      if (action === "messages") {
+        if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+        const limit = Number(msg.limit ?? 120);
+        const res = parseJson<any>(One.session(agent.kind, agent.sessionId, agent.cwd, limit), { ok: false, messages: [] });
+        return { ok: true, result: res };
+      }
+      if (action === "timeline") {
+        if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+        const res = parseJson<any>(One.timeline(agent.kind, agent.sessionId, agent.cwd), { ok: false, prompts: [] });
+        return { ok: true, result: res };
+      }
+      if (action === "read") {
+        let paneId = String(msg.paneId || "");
+        if (!paneId) {
+          if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+          paneId = agent.paneId;
+        }
+        const lines = Number(msg.lines ?? 140);
+        const res = parseJson<{ ok: boolean; text?: string; error?: string }>(One.readPane(paneId, lines), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "pane read failed" };
+        return { ok: true, result: { ok: true, text: res.text ?? "", paneId } };
+      }
+      if (action === "prompt") {
+        if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+        const text = String(msg.text || "");
+        const res = parseJson<{ ok: boolean; result?: any; error?: string }>(One.sendPrompt(agent.name, text), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "send failed" };
+        return { ok: true, result: { ok: true, result: res.result ?? {} } };
+      }
+      if (action === "send_keys") {
+        if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+        const keys: string[] = Array.isArray(msg.keys) ? msg.keys.map((k: any) => String(k)) : [];
+        if (keys.length === 0) return { ok: false, error: "send_keys missing keys" };
+        const res = parseJson<{ ok: boolean; result?: any; error?: string }>(One.sendKeys(agent.name, JSON.stringify(keys)), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "send keys failed" };
+        return { ok: true, result: { ok: true, result: res.result ?? {} } };
+      }
+      if (action === "focus") {
+        if (!agent) return { ok: false, error: `agent_not_found: ${agentName}` };
+        const res = parseJson<{ ok: boolean; result?: any; error?: string }>(One.focusAgent(agent.name), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "focus failed" };
+        return { ok: true, result: { ok: true, result: res.result ?? {} } };
+      }
+      if (action === "start_agent") {
+        const name = String(msg.name || "");
+        const kind = String(msg.kind || "");
+        const paneId = String(msg.paneId || msg.pane_id || "");
+        if (!name || !kind || !paneId) return { ok: false, error: "start_agent missing name/kind/paneId" };
+        const args = Array.isArray(msg.args) ? msg.args : [];
+        const res = parseJson<{ ok: boolean; result?: any; error?: string }>(One.startAgent(name, kind, paneId, JSON.stringify(args)), { ok: false });
+        if (!res.ok) return { ok: false, error: res.error || "start failed" };
+        return { ok: true, result: { ok: true, result: res.result ?? {} } };
+      }
+      return { ok: false, error: `unsupported remote action: ${action}` };
+    } catch (error) {
+      return { ok: false, error: String(error) };
+    }
+  };
+
+  const handlePublishMessage = (msg: any) => {
+    switch (msg.t) {
+      case "registered":
+        publishState.set("on");
+        publishError.set(null);
+        if (publishStatusTimer !== undefined) clearInterval(publishStatusTimer);
+        publishStatusTimer = setInterval(() => sendPublishStatus(), 2000);
+        sendPublishStatus();
+        showToast(`Sharing ${publishName() || publishHostLabel()} via relay`);
+        break;
+      case "command": {
+        const requestId = String(msg.requestId || "");
+        const hostId = String(msg.hostId || publishHostLabel());
+        if (msg.envelope) {
+          sendPublishRaw({ t: "response", requestId, hostId, ok: false, error: "e2ee_command_not_supported_in_desktop_connector" });
+          break;
+        }
+        const outcome = publishAction(msg);
+        if ("ok" in outcome && outcome.ok === true && "result" in outcome) {
+          sendPublishRaw({ t: "response", requestId, hostId, ok: true, result: outcome.result });
+        } else {
+          sendPublishRaw({ t: "response", requestId, hostId, ok: false, error: ("error" in outcome && outcome.error) || "command failed" });
+        }
+        break;
+      }
+      case "ping":
+        sendPublishRaw({ t: "pong", at: Date.now() });
+        break;
+      case "pong":
+        break;
+      case "error": {
+        const err = String(msg.error || "Relay error");
+        publishError.set(err);
+        if (err.includes("invalid_relay_token")) {
+          publishAutoReconnect = false;
+          publishState.set("error");
+          showToast("Relay rejected the access key");
+        } else {
+          showToast(`Relay error: ${err}`);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
+  const startPublish = () => {
+    const raw = relayUrl().trim();
+    const token = relayToken().trim();
+    const hostId = publishHostLabel();
+    const name = publishName().trim().slice(0, 64) || hostId;
+    publishHostId.set(hostId);
+    publishName.set(name);
+    if (!raw) {
+      publishError.set("Relay URL is required");
+      publishState.set("error");
+      return;
+    }
+    const prev = state();
+    state.set({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        relayUrl: raw,
+        relayToken: token,
+        publishEnabled: true,
+        publishHostId: hostId,
+        publishName: name,
+      },
+    });
+    persist();
+    publishAutoReconnect = false;
+    if (publishReconnectTimer !== undefined) clearTimeout(publishReconnectTimer);
+    if (publishStatusTimer !== undefined) clearInterval(publishStatusTimer);
+    publishStatusTimer = undefined;
+    if (publishSocket) {
+      try { publishSocket.close(); } catch {}
+      publishSocket = null;
+    }
+    publishAutoReconnect = true;
+    publishState.set("connecting");
+    publishError.set(null);
+    let wsUrl = raw;
+    if (wsUrl.startsWith("http://")) wsUrl = "ws://" + wsUrl.slice(7);
+    else if (wsUrl.startsWith("https://")) wsUrl = "wss://" + wsUrl.slice(8);
+    else if (!wsUrl.startsWith("ws://") && !wsUrl.startsWith("wss://")) wsUrl = "ws://" + wsUrl;
+    wsUrl = wsUrl.replace(/\/+$/, "");
+    if (wsUrl.endsWith("/ws")) wsUrl = wsUrl.slice(0, -3) + "/agent";
+    else if (!wsUrl.endsWith("/agent")) wsUrl += "/agent";
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (error) {
+      publishAutoReconnect = false;
+      publishState.set("error");
+      publishError.set(String(error));
+      return;
+    }
+    publishSocket = ws;
+    ws.onopen = () => {
+      if (publishSocket !== ws) return;
+      ws.send(JSON.stringify({
+        t: "register",
+        hostId,
+        name,
+        token,
+        proto: 2,
+        version: "0.10.0-nsh",
+        capabilities: ["herdr", "hc", "messages", "web", "timeline", "media"],
+      }));
+    };
+    ws.onmessage = (event) => {
+      if (publishSocket !== ws) return;
+      const rawData = typeof event.data === "string" ? event.data : "";
+      if (!rawData) return;
+      const msg = parseJson<any>(rawData, null);
+      if (msg) handlePublishMessage(msg);
+    };
+    ws.onclose = () => {
+      if (publishSocket !== ws) return;
+      publishSocket = null;
+      if (publishStatusTimer !== undefined) {
+        clearInterval(publishStatusTimer);
+        publishStatusTimer = undefined;
+      }
+      if (publishAutoReconnect) {
+        publishState.set("error");
+        publishError.set("Publishing connection closed — reconnecting");
+        publishReconnectTimer = setTimeout(() => {
+          if (publishAutoReconnect && relayUrl().trim()) startPublish();
+        }, 2000);
+      } else {
+        publishState.set("off");
+      }
+    };
+    ws.onerror = () => {
+      if (publishSocket === ws) publishError.set("Could not publish to relay");
+    };
+  };
+
+  const stopPublish = () => {
+    publishAutoReconnect = false;
+    if (publishReconnectTimer !== undefined) clearTimeout(publishReconnectTimer);
+    if (publishStatusTimer !== undefined) clearInterval(publishStatusTimer);
+    publishReconnectTimer = undefined;
+    publishStatusTimer = undefined;
+    if (publishSocket) {
+      try { publishSocket.close(); } catch {}
+      publishSocket = null;
+    }
+    publishState.set("off");
+    publishError.set(null);
+    const prev = state();
+    state.set({ ...prev, settings: { ...prev.settings, publishEnabled: false } });
+    persist();
+    showToast("Stopped sharing this device");
+  };
+
+  const togglePublish = () => {
+    if (publishState() === "on" || publishState() === "connecting") stopPublish();
+    else startPublish();
   };
 
   const start = () => {
@@ -2308,9 +2658,15 @@ export function createStore(): OneStore {
     relayUrl.set(savedSettings.relayUrl ?? "");
     relayToken.set(savedSettings.relayToken ?? "");
     relayHostId.set(savedSettings.relayHostId ? savedSettings.relayHostId : null);
+    const isMac = info().platform === "macos";
+    publishHostId.set(savedSettings.publishHostId || (isMac ? "this-mac" : "this-device"));
+    publishName.set(savedSettings.publishName || (isMac ? "My Mac" : "This Device"));
     refresh(true);
     if ((savedSettings.relayUrl ?? "").trim()) {
       connectRelay(savedSettings.relayUrl, savedSettings.relayToken ?? "");
+    }
+    if (savedSettings.publishEnabled && (savedSettings.relayUrl ?? "").trim()) {
+      startPublish();
     }
     if (screen() === "inbox") refreshInboxTail();
     interval = setInterval(() => refresh(false), 1400);
@@ -2333,6 +2689,10 @@ export function createStore(): OneStore {
     relayAutoReconnect = false;
     if (relayReconnectTimer !== undefined) clearTimeout(relayReconnectTimer);
     if (relaySocket) { try { relaySocket.close(); } catch {} relaySocket = null; }
+    publishAutoReconnect = false;
+    if (publishReconnectTimer !== undefined) clearTimeout(publishReconnectTimer);
+    if (publishStatusTimer !== undefined) clearInterval(publishStatusTimer);
+    if (publishSocket) { try { publishSocket.close(); } catch {} publishSocket = null; }
     if (interval !== undefined) clearInterval(interval);
     if (platformInterval !== undefined) clearInterval(platformInterval);
     interval = undefined;
@@ -2402,6 +2762,10 @@ export function createStore(): OneStore {
     relayHostId,
     relayState,
     relayError,
+    publishState,
+    publishError,
+    publishHostId,
+    publishName,
     pointPath,
     captureBusy,
     speechBusy,
@@ -2467,6 +2831,9 @@ export function createStore(): OneStore {
     connectRelay,
     disconnectRelay,
     selectRelayHost,
+    startPublish,
+    stopPublish,
+    togglePublish,
     ensureChatExtras,
     sendChatControl,
     cycleChatMode,

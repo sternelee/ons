@@ -295,6 +295,7 @@ export function RemoteSettings(props: { store: OneStore }) {
             ons-connector --relay ws://relay.example.com:8787 --token RELAY_TOKEN --host-id linux-vps{"\n"}
             # open http://relay:8787 on desktop or phone browser · wss:// via TLS reverse proxy{"\n"}
             # connector dials out only; no inbound port
+            # or in One desktop: Machines → Share this device (acts as connector)
           </Text>
           <Text style={{ fontSize: 10.5, lineHeight: 16, color: C.faint }}>
             Web & mobile browser: the relay serves a responsive UI to view agent status, read conversations / terminal

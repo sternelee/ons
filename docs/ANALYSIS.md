@@ -421,3 +421,21 @@ ons-connector (Claude/Codex/Herdr.app machine) ──outbound WSS /agent──�
     fake WebSocket/DO context 覆盖鉴权、注册、快照、命令回程、订阅过滤、重连替换、离线 pending 失败。
 - 验证：`node --test` 4 项通过；`wrangler deploy --dry-run` 打包通过；本地 `wrangler dev` + 真实
   `ons-connector` 注册并推送快照，`/healthz` 与 `/api/hosts` 正常。
+
+
+## 15. 桌面端/移动端内置 Connector（Share this device）
+
+- Store 新增 `publishState / publishError / publishHostId / publishName` 与 `startPublish / stopPublish /
+  togglePublish`；设置持久化 `publishEnabled / publishHostId / publishName`，应用启动时若开启则自动恢复共享。
+- 应用内发布连接：把 Relay URL 规范化到 `ws(s)://.../agent`（支持 `/ws` 自动替换），发送
+  `{t:"register", hostId, name, token, proto:2, capabilities}`；收到 `registered` 后每 2 秒发送本机 `status`
+  快照，并响应 relay 的 `__snapshot__` 命令；断线 2 秒自动重连，token 错误停止重连。
+- 命令处理直接调用本地 Rust 控制面（`One.snapshot/refresh/session/readPane/timeline/chatCommands/projectFiles/
+  mediaUrl/sendPrompt/sendKeys/focusAgent/startAgent`），动作与 Rust `ons-connector` 对齐：
+  snapshot/list/echo/media/commands/files/pane_read/messages/timeline/read/prompt/send_keys/focus/start_agent；
+  未知动作与 E2EE envelope 返回明确错误。新增 Rust 导出 `One.mediaUrl(path)`。
+- UI：Machines 新增 `Share this device · Desktop connector` 卡片（host id、display name、状态 pill、
+  Share this device / Stop sharing、发布说明与错误提示）；RelayClientCard 文案更新为查看端并指向下方共享卡片。
+- 验证：UI 测试覆盖发布卡片与空 URL 错误；本地 `wrangler dev` + headless 桌面 App 联调确认桌面作为
+  connector 注册成功、`/api/hosts` 出现 `desktop-smoke` 与本地 agent 快照，远端 `/ws` 发 `snapshot` 与
+  `commands` 得到 `ok:true` 且返回 agent 数与 114 条命令。

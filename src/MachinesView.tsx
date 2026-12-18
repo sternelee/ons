@@ -23,9 +23,9 @@ function RelayClientCard(props: { store: OneStore }) {
       <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.muted }}>
         Connect this app to your own ons-relay (same relay the browser/phone web UI uses) to view another machine's
         agents, read conversations and reply. Status streams live over WebSocket; wss:// is supported.
-        This card is a viewer only — to show this Mac on the web page, run{" "}
+        This card is for viewing remote hosts. To share this device's own agents, start sharing below (or run{" "}
         <Text style={{ fontFamily: C.mono, color: C.soft }}>ons-connector --relay {s.relayUrl() || "wss://your-relay"} --host-id this-mac</Text>{" "}
-        on this machine (add <Text style={{ fontFamily: C.mono, color: C.soft }}>--token</Text> if the relay has an access key).
+        from a terminal).
       </Text>
       <If when={st() === "on" && s.relayHosts().length === 0}>
         <Text style={{ fontSize: 11, lineHeight: 16, color: "#FFD48A" }}>
@@ -89,6 +89,66 @@ function RelayClientCard(props: { store: OneStore }) {
   );
 }
 
+function PublisherCard(props: { store: OneStore }) {
+  const s = props.store;
+  const st = () => s.publishState();
+  const active = () => st() === "on" || st() === "connecting";
+  const color = () => (st() === "on" ? C.green : st() === "connecting" ? C.amber : st() === "error" ? C.red : C.faint);
+  const label = () => (st() === "on" ? "SHARING" : st() === "connecting" ? "CONNECTING" : st() === "error" ? "ERROR" : "NOT SHARED");
+  return (
+    <Card style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color() }} />
+        <Text style={{ fontSize: 13.5, fontWeight: "700", color: C.text, flex: 1 }}>Share this device · Desktop connector</Text>
+        <Pill label={label()} color={st() === "on" ? "#9BE7B7" : st() === "error" ? "#FFB3B3" : "#FFD48A"} bg="#161B25" />
+      </View>
+      <Text style={{ fontSize: 11.5, lineHeight: 17, color: C.muted }}>
+        Act as an outbound connector (/agent) from this app: publishes this device's herdr / Herdr.app agents so the
+        relay web page, phone browsers and other desktop or mobile clients can view conversations and reply. It uses
+        the Relay URL and Access key above and does not replace the viewer connection.
+      </Text>
+      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+        <Input
+          testID="publish-host-id"
+          value={s.publishHostId()}
+          onChange={(e) => s.publishHostId.set(e.value)}
+          placeholder="host id, e.g. my-mac"
+          focusStyle={{ borderColor: "#6E6E76" }}
+          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: "#202023", borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
+        />
+        <Input
+          testID="publish-name"
+          value={s.publishName()}
+          onChange={(e) => s.publishName.set(e.value)}
+          placeholder="display name, e.g. My Mac"
+          focusStyle={{ borderColor: "#6E6E76" }}
+          style={{ flex: 1, minWidth: 150, height: 36, paddingHorizontal: 11, borderRadius: 9, backgroundColor: "#202023", borderWidth: 1, borderColor: C.border, fontSize: 12.5, color: C.text, placeholderColor: C.faint, caretColor: C.accent, selectionColor: "rgba(110,168,255,0.3)" }}
+        />
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <If when={!active()}>
+          <Btn label="Share this device" primary small onPress={s.startPublish} />
+        </If>
+        <If when={active()}>
+          <Btn label="Stop sharing" small tone="danger" onPress={s.stopPublish} />
+        </If>
+        <If when={st() === "on"}>
+          <Text style={{ fontSize: 11, color: C.soft, numberOfLines: 1 }}>
+            Published as {s.publishHostId()} · {s.publishName()} · pushing local snapshot every 2s
+          </Text>
+        </If>
+      </View>
+      <If when={s.publishError() !== null}>
+        <Text style={{ fontSize: 11, color: "#FFD48A" }}>{s.publishError()}</Text>
+      </If>
+      <Text style={{ fontSize: 10.5, lineHeight: 15, color: C.faint }}>
+        Same protocol as ons-connector: register → status / __snapshot__, commands (snapshot, messages, read, timeline,
+        commands, files, media, prompt, send_keys, focus). Works with both the Rust relay and the Cloudflare Worker.
+      </Text>
+    </Card>
+  );
+}
+
 export function MachinesView(props: { store: OneStore }) {
   const s = props.store;
   const host = () => s.remote().host;
@@ -120,6 +180,7 @@ export function MachinesView(props: { store: OneStore }) {
           </Text>
         </Card>
         <RelayClientCard store={s} />
+        <PublisherCard store={s} />
         <RemoteSettings store={s} />
       </Scroll>
     </View>

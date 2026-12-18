@@ -114,6 +114,13 @@ Herdr.app 终端映射为 `pane_id = hc:<address>`，状态取 `hc` 的 `blocked
     选中 Agent 时远程请求 `messages` / `read`，回复走 `prompt` / `send_keys`，Focus 走 `focus`
   - 连接配置保存到本地 `state.json`；未连接 Relay 时仍使用本机 herdr/hc 数据源
   - `nsh.json` 已声明 `capabilities.network.hosts: ["*"]`
+- **桌面端/移动端内置 Connector（Share this device）**：
+  - Machines 页面新增 `Share this device · Desktop connector` 卡片：填写 host id / display name 后一键
+    `Share this device` / `Stop sharing`，应用自身通过 `/agent` 主动连接 relay（与查看端的 `/ws` 连接独立）
+  - 发布模式复用本地 Rust 控制面：每 2 秒推送本机 herdr/Herdr.app 快照；响应 Web/远端客户端命令
+    `snapshot / list / messages / read / timeline / commands / files / media / prompt / send_keys / focus / start_agent`
+  - 与 `ons-connector` 同协议，兼容 Rust `ons-relay` 和 Cloudflare Worker；支持 token、自动重连、配置持久化与
+    启动自动恢复共享；断开查看端不会关闭共享（共享开启时保留 relay 配置）
 - **Cloudflare Workers + Durable Objects 版 Relay**（`cloudflare/`）：
   - 与 Rust `ons-relay` 同协议（`/agent`、`/ws?token=...`、`/api/hosts`、`/healthz`、内置 Web/Mobile UI），
     现有 `ons-connector` 和浏览器/原生 Relay 客户端无需修改

@@ -208,6 +208,11 @@ impl One {
         session::read_session(&kind, &id, &cwd, limit as usize).to_string()
     }
 
+    /// Reads a local image as a data URI (for remote media cards and connectors).
+    pub fn media_url(path: String) -> String {
+        session::media_data_url(&path).to_string()
+    }
+
     /// Reads prompt-by-prompt Timeline turns (at/done/text/also/reply/edits/cmds/tools/tokens)
     /// plus context tokens for an agent kind + session id.
     pub fn timeline(kind: String, id: String, cwd: String) -> String {

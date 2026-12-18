@@ -206,8 +206,11 @@ test("multi-device: Machines exposes the native Remote Relay client", async () =
   await app.press("Machines");
   const screen = app.texts().join("\n");
   expect(screen).toContain("Remote Relay · Web & Mobile client");
+  expect(screen).toContain("Share this device · Desktop connector");
   expect(screen).toContain("Connect relay");
   await app.press("Connect relay");
+  expect(app.texts().join("\n")).toContain("Relay URL is required");
+  await app.press("Share this device");
   expect(app.texts().join("\n")).toContain("Relay URL is required");
 });
 
