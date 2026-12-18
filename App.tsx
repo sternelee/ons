@@ -29,6 +29,7 @@ function Root() {
           titleBar={{ style: "hidden" }}
           frame="none"
           level="floating"
+          movable
           resizable={false}
           minimizable={false}
           maximizable={false}
